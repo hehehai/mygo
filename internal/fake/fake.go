@@ -664,6 +664,10 @@ type Window struct {
 	// DownloadControls records the ControlDownload calls, as
 	// "pause <url> <path>", "resume …", "cancel …" and "watch …".
 	DownloadControls []string
+	// GaveUpKey counts the calls of GiveUpKey; KeyHeir, when set, is the
+	// window that takes the keyboard it gives up (the app's frontmost one).
+	GaveUpKey int
+	KeyHeir   *Window
 	// AsyncFunction answers CallAsyncFunction.
 	AsyncFunction func(body string) (string, error)
 	// AsyncCallback, when set, receives CallAsyncFunction calls to answer
@@ -843,6 +847,29 @@ func (w *Window) Blur() {
 	w.focused = false
 	w.mu.Unlock()
 	w.H.Blurred()
+}
+
+// GiveUpKey, as on macOS (platform.KeyGiver): a window that has the
+// keyboard resigns (OnBlur); KeyHeir, shown, takes it (OnFocus), as AppKit
+// makes the app's frontmost window key. Blur, unlike macOS's, blurs the
+// window still.
+func (w *Window) GiveUpKey() {
+	w.mu.Lock()
+	had := w.focused
+	w.focused = false
+	w.GaveUpKey++
+	heir := w.KeyHeir
+	w.mu.Unlock()
+	if !had {
+		return
+	}
+	w.H.Blurred()
+	if heir != nil && heir != w && heir.IsVisible() && !heir.IsClosed() {
+		heir.mu.Lock()
+		heir.focused = true
+		heir.mu.Unlock()
+		heir.H.Focused()
+	}
 }
 func (w *Window) IsFocused() bool {
 	if !w.focusable() {
