@@ -480,6 +480,9 @@ type Renderer struct {
 	holeClips        []int
 	pre              presenter
 	pending          pendingFrame
+	// withWindow tells that the window wants frames presented with its
+	// changes (SetWithWindow), withWindowWas that the last frame's did.
+	withWindow, withWindowWas bool
 	// post runs a function on the main thread (SetPost), fetched has the
 	// presenter's thread draw pending through it, and wake is what Ready
 	// was given while a frame was pending.
@@ -748,6 +751,13 @@ func (r *Renderer) makePipelines(f *formatState) (err error) {
 	f.blurPipe, err = r.passPipeline(lib, "blur", f.format)
 	return err
 }
+
+// SetWithWindow has the frames drawn from now on present with Core
+// Animation's transaction, with the window's other changes, as those
+// showing web views do (a window's material moving with the content:
+// platform.WindowSyncedSurface); off, as soon as drawn but where they
+// need to.
+func (r *Renderer) SetWithWindow(on bool) { r.withWindow = on }
 
 // SetWide has the frames drawn from now on show the colors of scenes
 // outside the sRGB gamut (scene.Scene.Wide), into drawables of RGBA16Float
@@ -1985,7 +1995,10 @@ func (r *Renderer) render(s *scene.Scene) error {
 	// show together, as during a live resize. Others, holes that stay
 	// where they were included, present as soon as the GPU has them,
 	// sparing a commit of the transaction for each.
-	sync := (changed || movedHoles) && withTransactions
+	// As with holes, the frame after the window stops wanting them
+	// presents with its changes too: its material hid as it was drawn.
+	sync := (changed || movedHoles || r.withWindow || r.withWindowWas) && withTransactions
+	r.withWindowWas = r.withWindow
 	r.holes, r.nextHoles = r.nextHoles, r.holes
 	if sync || changed {
 		// A drawable fetched before the layer changed, of its old format

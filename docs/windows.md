@@ -285,6 +285,12 @@ Other properties:
   (`DisableShadow`). A window outside the limits `SetMinimumSize` or
   `SetMaximumSize` gives grows or shrinks to them, its top-left corner
   staying put, unless it is minimized, maximized or in full screen.
+- `SetVibrancyStyle` shapes the material on macOS, for a transparent
+  window that draws a shape of its own: inset from the edges (a rounded
+  HUD with room for its shadow), or at a `Frame` of the content that the
+  app moves as its shape springs (a notch's shelf; the content's frames
+  then present with the material's moves), its corners rounded, faded,
+  hidden, or dark whatever the app's appearance.
 - `SetIcon(png)` gives the window its own icon in its title bar and taskbar
   button (Linux, Windows). On Wayland this takes GTK 4.20 or later and
   a compositor that supports `xdg-toplevel-icon-v1`. Other Wayland

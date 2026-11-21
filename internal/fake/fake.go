@@ -833,6 +833,8 @@ type Window struct {
 	KeyHeir   *Window
 	// Spaces is what SpaceInfo reports (tests set it).
 	Spaces platform.SpaceInfo
+	// VibrancyStyle is what SetVibrancyStyle set last.
+	VibrancyStyle platform.VibrancyStyle
 	// AsyncFunction answers CallAsyncFunction.
 	AsyncFunction func(body string) (string, error)
 	// AsyncCallback, when set, receives CallAsyncFunction calls to answer
@@ -1161,6 +1163,12 @@ func (w *Window) FileChooserIntercepts() []bool {
 	w.mu.Lock()
 	defer w.mu.Unlock()
 	return slices.Clone(w.fileChooserIntercepts)
+}
+
+func (w *Window) SetVibrancyStyle(s platform.VibrancyStyle) {
+	w.mu.Lock()
+	w.VibrancyStyle = s
+	w.mu.Unlock()
 }
 
 // ActiveAppearance reports what SetActiveAppearance set last.
