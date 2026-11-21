@@ -294,6 +294,9 @@ type AppHandler interface {
 	// for apps has for one, as it writes them, "" when it bound none.
 	HotkeyBound(id int, keys string)
 	NotificationClicked(id string)
+	// ContinueActivity reports an activity the system asks the app to
+	// continue: one of its Spotlight results opened, a Handoff.
+	ContinueActivity(a UserActivity)
 	// MediaCommand reports a media key or a remote command for what
 	// NowPlaying shows; position is where MediaSeek asks to go.
 	MediaCommand(cmd MediaCommand, position time.Duration)
@@ -1897,4 +1900,15 @@ type SheetHandler interface {
 // of its window's thumbnail toolbar, by its ID (Windows).
 type ThumbBarHandler interface {
 	ThumbButtonClicked(id int)
+}
+
+// UserActivity is an activity the system asks the app to continue
+// (NSUserActivity on macOS).
+type UserActivity struct {
+	Type string
+	// UserInfo holds the activity's values that are strings or numbers
+	// (as text).
+	UserInfo   map[string]string
+	WebpageURL string
+	Title      string
 }
