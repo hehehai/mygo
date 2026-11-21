@@ -1,11 +1,14 @@
 package updatehttp
 
 import (
+	"bytes"
 	"context"
 	"errors"
+	"fmt"
 	"io"
 	"net/http"
 	"net/http/httptest"
+	"strconv"
 	"strings"
 	"sync/atomic"
 	"testing"
@@ -298,3 +301,89 @@ func TestUpdaterHTTPClient(t *testing.T) {
 		t.Fatal("nil did not restore the default client")
 	}
 }
+
+// A download whose connection drops part way goes on with a Range request
+// from where it stopped, through the app's client; a server that answers
+// the whole file again, or a file that changed, fails it.
+func TestGetResumes(t *testing.T) {
+	defer func(d time.Duration) { httpResumeWait = d }(httpResumeWait)
+	httpResumeWait = time.Millisecond
+	data := bytes.Repeat([]byte("0123456789abcdef"), 40_000)
+	var drops, ranges atomic.Int32
+	var ignoreRange atomic.Bool
+	var ifRange atomic.Value
+	srv := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		w.Header().Set("ETag", `"v1"`)
+		if rg := r.Header.Get("Range"); rg != "" && !ignoreRange.Load() {
+			ranges.Add(1)
+			ifRange.Store(r.Header.Get("If-Range"))
+			from, _ := strconv.Atoi(strings.TrimSuffix(strings.TrimPrefix(rg, "bytes="), "-"))
+			w.Header().Set("Content-Range", fmt.Sprintf("bytes %d-%d/%d", from, len(data)-1, len(data)))
+			w.Header().Set("Content-Length", strconv.Itoa(len(data)-from))
+			w.WriteHeader(http.StatusPartialContent)
+			end := len(data)
+			if drops.Add(1) == 2 { // the first resume dies too, after some bytes
+				end = from + 1000
+			}
+			w.Write(data[from:end])
+			if end < len(data) {
+				hijackClose(w)
+			}
+			return
+		}
+		w.Header().Set("Content-Length", strconv.Itoa(len(data)))
+		w.WriteHeader(http.StatusOK)
+		if r.Header.Get("Range") == "" && drops.Load() == 0 {
+			drops.Add(1)
+			w.Write(data[:len(data)/3]) // the first connection dies a third of the way
+			hijackClose(w)
+			return
+		}
+		w.Write(data)
+	}))
+	defer srv.Close()
+	var through atomic.Int32
+	SetClient(&http.Client{Transport: roundTripperFunc(func(r *http.Request) (*http.Response, error) {
+		through.Add(1)
+		return http.DefaultTransport.RoundTrip(r)
+	})})
+	defer SetClient(nil)
+
+	body, err := Get(t.Context(), srv.URL+"/app.tar.gz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	got, err := io.ReadAll(body)
+	body.Close()
+	if err != nil || !bytes.Equal(got, data) {
+		t.Fatalf("got %d bytes, %v; want %d", len(got), err, len(data))
+	}
+	if ranges.Load() != 2 || through.Load() != 3 || ifRange.Load() != `"v1"` {
+		t.Errorf("%d Range requests (If-Range %v), %d requests through the client", ranges.Load(), ifRange.Load(), through.Load())
+	}
+
+	// A server that sends the whole file again is not joined to the part.
+	drops.Store(0)
+	ignoreRange.Store(true)
+	body, err = Get(t.Context(), srv.URL+"/app.tar.gz")
+	if err != nil {
+		t.Fatal(err)
+	}
+	_, err = io.ReadAll(body)
+	body.Close()
+	if err == nil || !strings.Contains(err.Error(), "not the bytes from") {
+		t.Errorf("a server that does not resume: %v", err)
+	}
+}
+
+// hijackClose ends the connection of a response under way.
+func hijackClose(w http.ResponseWriter) {
+	w.(http.Flusher).Flush()
+	if c, _, err := w.(http.Hijacker).Hijack(); err == nil {
+		c.Close()
+	}
+}
+
+type roundTripperFunc func(*http.Request) (*http.Response, error)
+
+func (f roundTripperFunc) RoundTrip(req *http.Request) (*http.Response, error) { return f(req) }
