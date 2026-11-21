@@ -302,6 +302,10 @@ type AppHandler interface {
 	// notification with id; the notification is gone, removed by the
 	// system or by the backend.
 	NotificationAction(id, action string)
+
+	// ContinueActivity reports an activity the system asks the app to
+	// continue: one of its Spotlight results opened, a Handoff.
+	ContinueActivity(a UserActivity)
 	// MediaCommand reports a media key or a remote command for what
 	// NowPlaying shows; position is where MediaSeek asks to go.
 	MediaCommand(cmd MediaCommand, position time.Duration)
@@ -2156,4 +2160,15 @@ type ThumbBarHandler interface {
 // the accelerator when empty, and Description, what it does.
 type HotkeyOptions struct {
 	Name, Description string
+}
+
+// UserActivity is an activity the system asks the app to continue
+// (NSUserActivity on macOS).
+type UserActivity struct {
+	Type string
+	// UserInfo holds the activity's values that are strings or numbers
+	// (as text).
+	UserInfo   map[string]string
+	WebpageURL string
+	Title      string
 }

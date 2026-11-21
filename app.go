@@ -101,6 +101,7 @@ type Application struct {
 
 	onNotificationClick  listeners[func(string)]
 	onNotificationAction listeners[func(string, string)]
+	onContinueActivity   listeners[func(UserActivity)]
 
 	// fileExtensions is the immutable set of runtime extensions. mu guards
 	// replacing it and taking a snapshot for command-line file delivery.
@@ -887,6 +888,10 @@ func (appHandler) HotkeyPressed(id int)          { GlobalShortcut.pressed(id) }
 func (appHandler) NotificationClicked(id string) { notificationClicked(id) }
 func (appHandler) NotificationAction(id, action string) {
 	notificationAction(id, action)
+}
+
+func (appHandler) ContinueActivity(a platform.UserActivity) {
+	fire1(&App.onContinueActivity, userActivity(a))
 }
 
 func (appHandler) NetworkChanged(s platform.NetworkStatus) { Network.changed(networkStatus(s)) }
