@@ -1001,9 +1001,10 @@ func within(path, dir string) bool {
 	return err == nil && rel != ".." && !strings.HasPrefix(rel, ".."+string(filepath.Separator))
 }
 
-// signNestedCode signs code in a bundle's Resources and Frameworks before
-// the app itself. Notarization rejects unsigned code anywhere, including
-// resources that codesign --deep leaves alone. Code is signed from the inside
+// signNestedCode signs code in a bundle's Resources, Frameworks, and
+// macos.contents before the app itself. Notarization rejects unsigned code
+// anywhere, including resources that codesign --deep leaves alone. Code in
+// macos.contents is named Contents/<path>. Code is signed from the inside
 // out: Mach-O files, then the bundles holding them
 // (apps, frameworks, plug-ins), whose signatures seal what they contain. A
 // real identity signs all of it in a production build. Ad hoc signing, and
@@ -1015,22 +1016,16 @@ func within(path, dir string) bool {
 // others.
 func signNestedCode(c *Config, app, identity string, production bool) error {
 	type nested struct {
-		path, name string // name: the path in the root, with slashes
-		frameworks bool   // under Contents/Frameworks, not Resources
+		path, name string // name: the path in Resources, or Contents/… elsewhere, with slashes
+		frameworks bool   // under Contents/Frameworks without macos.contents
 		bundle     bool
 		signed     bool // a Mach-O file with a signature
 	}
 	var files, bundles []nested
-	for _, root := range []string{"Resources", "Frameworks"} {
-		dir := filepath.Join(app, "Contents", root)
-		if root == "Frameworks" {
-			if _, err := os.Stat(dir); os.IsNotExist(err) {
-				continue
-			}
-		}
-		err := walkResource(dir, func(path string, info fs.FileInfo) error {
+	collect := func(dir, prefix string, frameworks bool) error {
+		return walkResource(dir, func(path string, info fs.FileInfo) error {
 			rel, _ := filepath.Rel(dir, path)
-			n := nested{path: path, name: filepath.ToSlash(rel), frameworks: root == "Frameworks", bundle: info.IsDir()}
+			n := nested{path: path, name: strings.TrimSuffix(prefix+filepath.ToSlash(rel), "/."), frameworks: frameworks, bundle: info.IsDir()}
 			switch {
 			case info.Mode().IsRegular():
 				var ok bool
@@ -1042,7 +1037,25 @@ func signNestedCode(c *Config, app, identity string, production bool) error {
 			}
 			return nil
 		})
-		if err != nil {
+	}
+	contents := filepath.Join(app, "Contents")
+	if err := collect(filepath.Join(contents, "Resources"), "", false); err != nil {
+		return err
+	}
+	cdirs := c.contentsDirs()
+	if !slices.Contains(cdirs, "Frameworks") {
+		if dir := filepath.Join(contents, "Frameworks"); func() bool { _, err := os.Stat(dir); return err == nil }() {
+			if err := collect(dir, "", true); err != nil {
+				return err
+			}
+		}
+	}
+	for _, d := range cdirs {
+		dir := filepath.Join(contents, d)
+		if _, err := os.Lstat(dir); err != nil {
+			continue
+		}
+		if err := collect(dir, "Contents/"+d+"/", false); err != nil {
 			return err
 		}
 	}
@@ -1074,7 +1087,7 @@ func signNestedCode(c *Config, app, identity string, production bool) error {
 	}
 	if len(unknown) > 0 {
 		slices.Sort(unknown)
-		return fmt.Errorf("%s: macos.helperEntitlements: the resources hold no executable, library or bundle at %s", c.configName(), strings.Join(unknown, ", "))
+		return fmt.Errorf("%s: macos.helperEntitlements: the resources and macos.contents hold no executable, library or bundle at %s", c.configName(), strings.Join(unknown, ", "))
 	}
 
 	var signed []nested

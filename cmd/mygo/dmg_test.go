@@ -86,6 +86,12 @@ func TestPackagingArgs(t *testing.T) {
 	if !slices.Equal(got, want) {
 		t.Errorf("production: %q", got)
 	}
+	// With macos.contents: the nested code is signed apart, not again.
+	got = codesignArgs("A.app", "Developer ID Application: X", "e.plist", true, false)
+	want = []string{"--force", "--sign", "Developer ID Application: X", "--options", "runtime", "--timestamp", "--entitlements", "e.plist", "A.app"}
+	if !slices.Equal(got, want) {
+		t.Errorf("production without --deep: %q", got)
+	}
 	if got := codesignArgs("A.app", "Apple Development: X", "", false, true); slices.Contains(got, "--timestamp") {
 		t.Errorf("development builds need no timestamp: %q", got)
 	}

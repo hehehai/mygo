@@ -7,6 +7,7 @@ import (
 	"errors"
 	"fmt"
 	"io"
+	"maps"
 	"math"
 	"os"
 	"os/exec"
@@ -56,6 +57,14 @@ func writeBundle(c *Config, dir, bin string, icns []byte, car *assetCatalog, res
 	}
 	if err := copyResources(res, filepath.Join(contents, "Resources")); err != nil {
 		return "", err
+	}
+	for _, r := range c.contentsResources(true) {
+		if err := os.MkdirAll(filepath.Dir(filepath.Join(contents, filepath.FromSlash(r.name))), 0o755); err != nil {
+			return "", err
+		}
+		if err := copyResources([]resource{r}, contents); err != nil {
+			return "", err
+		}
 	}
 	if err := installNative(c, app); err != nil {
 		return "", err
@@ -558,4 +567,41 @@ func writeUniversal(out string, slices ...string) error {
 		buf.Write(a.data)
 	}
 	return os.WriteFile(out, buf.Bytes(), 0o755)
+}
+
+// contentsResources lists macos.contents as resources of the bundle's
+// Contents, in path order, without those whose source does not exist,
+// which warn names.
+func (c *Config) contentsResources(warn bool) []resource {
+	var list []resource
+	for _, name := range slices.Sorted(maps.Keys(c.MacOS.Contents)) {
+		src := c.path(c.MacOS.Contents[name])
+		if _, err := os.Stat(src); err != nil {
+			if warn {
+				warnf("macos.contents: %s does not exist; the app has no Contents/%s", relPathTo(c.root, src), filepath.ToSlash(filepath.Clean(name)))
+			}
+			continue
+		}
+		list = append(list, resource{name: filepath.ToSlash(filepath.Clean(name)), src: src})
+	}
+	return list
+}
+
+// contentsDirs are the directories of the bundle's Contents, besides
+// Resources, whose code signNestedCode signs: the first element of each
+// path of macos.contents, and Frameworks, where native modules put their
+// libraries, which --deep would otherwise have signed.
+func (c *Config) contentsDirs() []string {
+	if len(c.MacOS.Contents) == 0 {
+		return nil
+	}
+	dirs := []string{"Frameworks"}
+	for name := range c.MacOS.Contents {
+		first, _, _ := strings.Cut(filepath.ToSlash(filepath.Clean(name)), "/")
+		if !slices.Contains(dirs, first) {
+			dirs = append(dirs, first)
+		}
+	}
+	slices.Sort(dirs)
+	return dirs
 }
