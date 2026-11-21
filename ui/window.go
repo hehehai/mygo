@@ -93,6 +93,27 @@ type renewableRenderer interface {
 	Attach(n platform.SurfaceNative) error
 }
 
+// syncRenderer is a GPU renderer that can present frames with the
+// window's other changes (Metal's, with Core Animation's transaction).
+type syncRenderer interface {
+	// SetWithWindow has the frames drawn from now on present with the
+	// window's changes, or as soon as drawn where nothing else needs them
+	// to.
+	SetWithWindow(on bool)
+}
+
+// withWindow tells the GPU renderer g whether the surface wants its
+// frames to show with its window's other changes
+// (platform.WindowSyncedSurface).
+func (h *windowHost) withWindow(g gpuRenderer) {
+	r, ok := g.(syncRenderer)
+	if !ok {
+		return
+	}
+	s, ok := h.conn.Surface.(platform.WindowSyncedSurface)
+	r.SetWithWindow(ok && s.PresentsWithWindow())
+}
+
 // enableAccessibility, where the platform has it, links the bridge of its
 // surfaces to assistive technology, which apps without native UI do not
 // carry: Linux's desktops set it (access_linux.go).
@@ -693,6 +714,7 @@ func screenWide(h *windowHost) bool {
 func (h *windowHost) render(s *scene.Scene) bool {
 	for try := 0; h.gpu != nil; try++ {
 		g := h.gpu
+		h.withWindow(g)
 		err := g.Render(s)
 		if err == nil {
 			return true
