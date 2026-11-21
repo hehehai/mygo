@@ -587,6 +587,12 @@ func (b *Backend) Notification(id string) *platform.Notification {
 // does. It runs on the main thread, like the backends report it.
 func (b *Backend) ClickNotification(id string) { b.h.NotificationClicked(id) }
 
+// PressNotificationAction reports a notification's button pressed, with
+// text typed, as the platform does (on the main thread).
+func (b *Backend) PressNotificationAction(id, action, text string) {
+	b.h.NotificationAction(id, action, text)
+}
+
 // ContinueActivity reports an activity to continue (a Spotlight result
 // opened, a Handoff), as the platform does (on the main thread).
 func (b *Backend) ContinueActivity(a platform.UserActivity) { b.h.ContinueActivity(a) }
