@@ -1203,9 +1203,18 @@ func (b *Builder) markEnclosing(s *scene.Scene) {
 				isReshaped = scene.Reshaped(s, op)
 			}
 			if isReshaped {
-				// Every clip open around it encloses it, from the innermost out to
-				// the first already marked, whose own are.
+				// Every clip open around it encloses it, from the innermost out
+				// to the first already marked, whose own are; but a clip only
+				// scaled and moved as it is (an element posed with what it
+				// holds, as AnimatePose poses it), cut in the frame
+				// (scene.MovedClipOp), holds it as a clip without a transform
+				// holds what is not transformed, and the clips around that one
+				// see the clip's own transform (its push, reshaped).
+				posed := op.Transform.Set && !b.reshapesOwn(s, op)
 				for ; j >= 0 && !b.encloses[b.pushes[j]]; j-- {
+					if p := &s.Ops[b.pushes[j]]; posed && p.Transform == op.Transform && cutInFrame(p) {
+						break
+					}
 					b.encloses[b.pushes[j]] = true
 				}
 			}
