@@ -17,8 +17,24 @@ import (
 	"sync/atomic"
 	"time"
 
+	"github.com/egoist/mygo/internal/update"
 	"github.com/egoist/mygo/netproxy"
 )
+
+// statusError is a response other than 200 OK. A 404 is
+// update.ErrNotPublished (errors.Is): a file that is not published, as the
+// manifest of a feed before the app's first release.
+type statusError struct {
+	URL    string
+	Code   int
+	Status string
+}
+
+func (e *statusError) Error() string { return "GET " + e.URL + ": " + e.Status }
+
+func (e *statusError) Is(target error) bool {
+	return e.Code == http.StatusNotFound && target == update.ErrNotPublished
+}
 
 // customUpdateClient is the client of SetClient, copied with the
 // updater's redirect policy installed; nil selects the default client.
@@ -110,7 +126,7 @@ func Get(ctx context.Context, rawURL string) (io.ReadCloser, error) {
 			resp.Body.Close()
 			cancel()
 			if !transientStatus(resp.StatusCode) || try >= len(httpRetries) {
-				return nil, fmt.Errorf("GET %s: %s", rawURL, resp.Status)
+				return nil, &statusError{URL: rawURL, Code: resp.StatusCode, Status: resp.Status}
 			}
 			wait = retryAfter(resp.Header.Get("Retry-After"))
 		}

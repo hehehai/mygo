@@ -88,7 +88,9 @@ var updateSource atomic.Pointer[UpdateSource]
 type UpdateSource interface {
 	// Manifest returns the manifest of the running platform: the JSON that
 	// `mygo build` writes as update-<target>.json, such as
-	// update-darwin-arm64.json, of at most 1 MiB.
+	// update-darwin-arm64.json, of at most 1 MiB, or an error wrapping
+	// ErrNotPublished or fs.ErrNotExist when none is published, which
+	// Check reports as no update.
 	// prereleases reports whether the app offers them (SetPrereleases).
 	Manifest(ctx context.Context, prereleases bool) (io.ReadCloser, error)
 	// Open returns the file at url, which the manifest names: the archive
@@ -114,6 +116,14 @@ func (u *UpdaterModule) SetSource(s UpdateSource) {
 // ErrUpdatesDisabled is returned by Check for builds without updates:
 // development builds, and builds of apps without updates in mygo.config.ts.
 var ErrUpdatesDisabled = errors.New("mygo: updates are not enabled for this build")
+
+// ErrNotPublished says that a feed has no version published: its manifest
+// is not found (404), as before an app's first release or after every
+// release was withdrawn, or GitHub has no release of its tag prefix.
+// Nothing published is nothing newer, so Check returns no update and no
+// error for it. An UpdateSource returns an error wrapping it, or
+// fs.ErrNotExist, for the same.
+var ErrNotPublished = update.ErrNotPublished
 
 // Update is a newer version of the app, found by Updater.Check.
 type Update struct {
@@ -233,6 +243,11 @@ func (f feedSource) Open(ctx context.Context, url string) (io.ReadCloser, error)
 
 func checkUpdate(ctx context.Context, src UpdateSource, key, current string, pre bool) (*Update, error) {
 	body, err := src.Manifest(ctx, pre)
+	if errors.Is(err, ErrNotPublished) || errors.Is(err, fs.ErrNotExist) {
+		// No manifest: nothing has been published yet (or every release
+		// was withdrawn), so the app is up to date.
+		return nil, nil
+	}
 	if err != nil {
 		return nil, fmt.Errorf("mygo: checking for updates: %w", err)
 	}
