@@ -470,6 +470,10 @@ func main() {
 		}
 	}
 
+	if m.Release == "" || m.Deltas[0].Release == "" || m.Signature == "" || m.Deltas[0].Signature == "" {
+		t.Errorf("the manifest is not signed for its version: %+v", m)
+	}
+
 	// Install 1.0.0 as a user would, and run it.
 	install := t.TempDir()
 	exe := filepath.Join(install, "update-test")

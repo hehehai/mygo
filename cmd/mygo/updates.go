@@ -328,7 +328,7 @@ func writeArchive(c *Config, stage, target string, entries []string, appImage st
 	name := c.slug() + "-" + c.Version + "-" + target + ".tar.gz"
 	archive := filepath.Join(stage, name)
 	executables := archiveExecutables(c, target, entries)
-	size, sig, sig2, sigs, err := writeSigned(archive, key, update.File{App: c.Identifier, Kind: "archive", Target: target, Version: c.Version}, func(w io.Writer) error {
+	size, sig, sig2, rel, sigs, err := writeSigned(archive, key, update.File{App: c.Identifier, Kind: "archive", Target: target, Version: c.Version}, func(w io.Writer) error {
 		return update.WriteArchive(w, stage, entries, executables...)
 	})
 	if err != nil {
@@ -347,10 +347,11 @@ func writeArchive(c *Config, stage, target string, entries []string, appImage st
 		Signature:  sig,
 		Signature2: sig2,
 		Signatures: sigs,
+		Release:    rel,
 	}
 	if appImage != "" {
 		file := update.File{App: c.Identifier, Kind: "appimage", Target: target, Version: c.Version}
-		size, sig, sig2, sigs, err := signFile(appImage, key, file)
+		size, sig, sig2, _, sigs, err := signFile(appImage, key, file)
 		if err != nil {
 			return nil, err
 		}
@@ -450,12 +451,14 @@ func warnUnsignedUpdate(c *Config, target string, entries []string) {
 }
 
 // writeSigned writes the update file file with write and returns its size,
-// the signature of its digest, that of its statement and those of its
-// statement with the post-quantum keys, none without keys.
-func writeSigned(path string, keys *signingKeys, file update.File, write func(io.Writer) error) (size int64, sig, sig2 string, sigs []update.Signature, err error) {
+// the signature of its digest, that of its statement, its release signature
+// (update.ReleaseMessage, which apps of the actnow fork before signature2
+// check) and those of its statement with the post-quantum keys, none
+// without keys.
+func writeSigned(path string, keys *signingKeys, file update.File, write func(io.Writer) error) (size int64, sig, sig2, rel string, sigs []update.Signature, err error) {
 	f, err := os.Create(path)
 	if err != nil {
-		return 0, "", "", nil, err
+		return 0, "", "", "", nil, err
 	}
 	sum := sha256.New()
 	err = write(io.MultiWriter(f, sum))
@@ -463,41 +466,41 @@ func writeSigned(path string, keys *signingKeys, file update.File, write func(io
 		err = cerr
 	}
 	if err != nil {
-		return 0, "", "", nil, err
+		return 0, "", "", "", nil, err
 	}
 	info, err := os.Stat(path)
 	switch {
 	case err != nil:
-		return 0, "", "", nil, err
+		return 0, "", "", "", nil, err
 	case keys == nil:
-		return info.Size(), "", "", nil, nil
+		return info.Size(), "", "", "", nil, nil
 	}
 	digest := sum.Sum(nil)
 	if sigs, err = pq.SignFile(keys.pq, file, digest); err != nil {
-		return 0, "", "", nil, err
+		return 0, "", "", "", nil, err
 	}
-	return info.Size(), update.Sign(keys.ed25519, digest), update.SignFile(keys.ed25519, file, digest), sigs, nil
+	return info.Size(), update.Sign(keys.ed25519, digest), update.SignFile(keys.ed25519, file, digest), update.SignRelease(keys.ed25519, file.Version, file.From, digest), sigs, nil
 }
 
 // signFile returns the size and signatures of the file at path: that of
-// its digest, that of its statement and those of its statement with the
-// post-quantum keys.
-func signFile(path string, keys *signingKeys, file update.File) (size int64, sig, sig2 string, sigs []update.Signature, err error) {
+// its digest, that of its statement, its release signature and those of
+// its statement with the post-quantum keys.
+func signFile(path string, keys *signingKeys, file update.File) (size int64, sig, sig2, rel string, sigs []update.Signature, err error) {
 	f, err := os.Open(path)
 	if err != nil {
-		return 0, "", "", nil, err
+		return 0, "", "", "", nil, err
 	}
 	defer f.Close()
 	sum := sha256.New()
 	n, err := io.Copy(sum, f)
 	if err != nil {
-		return 0, "", "", nil, err
+		return 0, "", "", "", nil, err
 	}
 	digest := sum.Sum(nil)
 	if sigs, err = pq.SignFile(keys.pq, file, digest); err != nil {
-		return 0, "", "", nil, err
+		return 0, "", "", "", nil, err
 	}
-	return n, update.Sign(keys.ed25519, digest), update.SignFile(keys.ed25519, file, digest), sigs, nil
+	return n, update.Sign(keys.ed25519, digest), update.SignFile(keys.ed25519, file, digest), update.SignRelease(keys.ed25519, file.Version, file.From, digest), sigs, nil
 }
 
 // writeDeltas makes delta updates to the app of target in stage from the
@@ -644,14 +647,14 @@ func writeDelta(get archiveGetter, key *signingKeys, base update.Archive, archiv
 	defer gz.Close()
 
 	file.Kind, file.From = "delta", base.Version
-	size, sig, sig2, sigs, err := writeSigned(path, key, file, func(w io.Writer) error {
+	size, sig, sig2, rel, sigs, err := writeSigned(path, key, file, func(w io.Writer) error {
 		return app.WriteDeltaFromTar(w, base.Version, gz, strings.HasPrefix(file.Target, "darwin-"))
 	})
 	if err != nil {
 		os.Remove(path)
 		return update.Delta{}, err
 	}
-	return update.Delta{From: base.Version, Size: size, Signature: sig, Signature2: sig2, Signatures: sigs}, nil
+	return update.Delta{From: base.Version, Size: size, Signature: sig, Signature2: sig2, Signatures: sigs, Release: rel}, nil
 }
 
 var errNotPublished = errors.New("not published")

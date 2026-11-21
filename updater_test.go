@@ -68,7 +68,8 @@ func updateServer(t *testing.T, version, content, deltaFrom string) (srv *httpte
 	}
 	sum := sha256.Sum256(archive.Bytes())
 	m = update.Manifest{Version: version, Notes: "- Faster", Date: "2026-09-27T10:00:00Z", Size: int64(archive.Len()), Signature: update.Sign(priv, sum[:]),
-		Signature2: update.SignFile(priv, update.File{App: packageIdentifier, Kind: "archive", Target: updateTarget(), Version: version}, sum[:])}
+		Signature2: update.SignFile(priv, update.File{App: packageIdentifier, Kind: "archive", Target: updateTarget(), Version: version}, sum[:]),
+		Release:    update.SignRelease(priv, version, "", sum[:])}
 	var mu sync.Mutex
 	counts := map[string]int{}
 	mux := http.NewServeMux()
@@ -92,7 +93,8 @@ func updateServer(t *testing.T, version, content, deltaFrom string) (srv *httpte
 		}
 		sum := sha256.Sum256(delta.Bytes())
 		m.Deltas = []update.Delta{{From: deltaFrom, URL: srv.URL + "/app.delta", Size: int64(delta.Len()), Signature: update.Sign(priv, sum[:]),
-			Signature2: update.SignFile(priv, update.File{App: packageIdentifier, Kind: "delta", Target: updateTarget(), Version: version, From: deltaFrom}, sum[:])}}
+			Signature2: update.SignFile(priv, update.File{App: packageIdentifier, Kind: "delta", Target: updateTarget(), Version: version, From: deltaFrom}, sum[:]),
+			Release:    update.SignRelease(priv, version, deltaFrom, sum[:])}}
 		mux.HandleFunc("/app.delta", func(w http.ResponseWriter, r *http.Request) { w.Write(delta.Bytes()) })
 	}
 	mux.HandleFunc("/update.json", func(w http.ResponseWriter, r *http.Request) { json.NewEncoder(w).Encode(m) })
@@ -227,6 +229,40 @@ func TestUpdater(t *testing.T) {
 	if err := installUpdate(ctx, httpGet, bare, key, up.current, target, nil); err == nil || !strings.Contains(err.Error(), "signed") {
 		t.Errorf("the bare signature: %v", err)
 	}
+
+	// The archive's own signature alone (a manifest of before release
+	// signatures) is not enough: it does not say what version it is.
+	old := up.manifest
+	old.Signature2, old.Release = "", ""
+	if err := installUpdate(ctx, httpGet, old, key, up.current, target, nil); err == nil || !strings.Contains(err.Error(), "signed") {
+		t.Errorf("no release signature: %v", err)
+	}
+	// A manifest of the actnow fork before signature2 carries the release
+	// signature alone, which binds the version: tampered, or offered as
+	// another version, it is refused.
+	relOnly := up.manifest
+	relOnly.Signature2 = ""
+	tampered := relOnly
+	tampered.Release = base64.StdEncoding.EncodeToString(make([]byte, 64))
+	if err := installUpdate(ctx, httpGet, tampered, key, up.current, target, nil); err == nil || !strings.Contains(err.Error(), "signed") {
+		t.Errorf("bad release signature: %v", err)
+	}
+	for _, v := range []string{"9.9.9", "1.2.0-beta.1"} {
+		replay := relOnly
+		replay.Version = v
+		if err := installUpdate(ctx, httpGet, replay, key, up.current, target, nil); err == nil || !strings.Contains(err.Error(), "signed") {
+			t.Errorf("the archive of 1.2.0 as %s by its release signature: %v", v, err)
+		}
+	}
+	// A signed archive offered as another version (an old one as newer, a
+	// beta as a release) is refused.
+	for _, v := range []string{"9.9.9", "1.2.0-beta.1"} {
+		replay := up.manifest
+		replay.Version = v
+		if err := installUpdate(ctx, httpGet, replay, key, up.current, target, nil); err == nil || !strings.Contains(err.Error(), "signed") {
+			t.Errorf("the archive of 1.2.0 as %s: %v", v, err)
+		}
+	}
 	otherKey, _, _ := ed25519.GenerateKey(nil)
 	if err := installUpdate(ctx, httpGet, up.manifest, base64.StdEncoding.EncodeToString(otherKey), up.current, target, nil); err == nil {
 		t.Error("an update signed with another key was installed")
@@ -238,6 +274,58 @@ func TestUpdater(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(main); string(b) != "v1" {
 		t.Errorf("a refused update changed main to %q", b)
+	}
+	// Its valid release signature alone is believed.
+	pub, err := update.ParsePublicKey(key)
+	if err != nil {
+		t.Fatal(err)
+	}
+	file := update.File{App: packageIdentifier, Kind: "archive", Target: updateTarget(), Version: relOnly.Version}
+	if err := download(ctx, httpGet, relOnly.URL, relOnly.Size, file, "", nil, signed{relOnly.Release, relOnly.Version, ""}, pub, filepath.Join(t.TempDir(), "archive"), nil); err != nil {
+		t.Errorf("by the release signature alone: %v", err)
+	}
+}
+
+// Channels: an app of a release is offered no beta unless its user chose
+// prereleases; an app of a beta takes betas and the release after them.
+// Redirects go to HTTPS only.
+func TestUpdaterChannelsAndRedirects(t *testing.T) {
+	ctx := context.Background()
+	srv, key, _, _ := updateServer(t, "1.3.0-beta.1", "v2", "")
+	feed := feedSource(srv.URL + "/update.json")
+	if up, err := checkUpdate(ctx, feed, key, "1.2.0", false); up != nil || err != nil {
+		t.Errorf("an app of a release offered a beta: %+v, %v", up, err)
+	}
+	if up, err := checkUpdate(ctx, feed, key, "1.2.0", true); up == nil || err != nil {
+		t.Errorf("an app of a release that takes prereleases not offered the beta: %+v, %v", up, err)
+	}
+	if up, err := checkUpdate(ctx, feed, key, "1.3.0-alpha.2", false); up == nil || err != nil {
+		t.Errorf("an app of a beta not offered a newer beta: %+v, %v", up, err)
+	}
+	srv2, key2, _, _ := updateServer(t, "1.3.0", "v2", "")
+	if up, err := checkUpdate(ctx, feedSource(srv2.URL+"/update.json"), key2, "1.3.0-beta.4", false); up == nil || err != nil {
+		t.Errorf("an app of a beta not offered the release: %+v, %v", up, err)
+	}
+	for _, c := range []struct {
+		current, offered string
+		pre, takes       bool
+	}{
+		{"0.1.0-beta.2", "0.1.0-beta.3", false, true},
+		{"0.1.0", "0.1.1", false, true},
+		{"0.1.0", "0.2.0-beta.1", false, false},
+		{"0.1.0", "0.2.0-beta.1", true, true},
+		{"0.2.0-beta.1", "0.1.1", true, false},
+	} {
+		if got := update.Takes(c.current, c.offered, c.pre); got != c.takes {
+			t.Errorf("Takes(%s, %s, %t) = %t", c.current, c.offered, c.pre, got)
+		}
+	}
+	redirect := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		http.Redirect(w, r, "http://example.com/update.json", http.StatusFound)
+	}))
+	defer redirect.Close()
+	if _, err := checkUpdate(ctx, feedSource(redirect.URL+"/update.json"), key, "1.0.0", false); err == nil || !strings.Contains(err.Error(), "HTTPS") {
+		t.Errorf("a redirect to plain HTTP: %v", err)
 	}
 }
 
@@ -301,7 +389,7 @@ func TestUpdaterDelta(t *testing.T) {
 	}
 	unsigned := up.manifest
 	unsigned.Deltas = []update.Delta{delta}
-	unsigned.Deltas[0].Signature2 = m.Signature2 // the archive's, not signed as a delta
+	unsigned.Deltas[0].Signature2, unsigned.Deltas[0].Release = m.Signature2, m.Release // the archive's, not signed as a delta
 	install(unsigned, up.current, false)
 	if requests("/app.delta") != 3 || requests("/app.tar.gz") != 3 {
 		t.Errorf("downloaded the delta %d times and the archive %d", requests("/app.delta"), requests("/app.tar.gz"))

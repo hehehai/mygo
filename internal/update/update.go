@@ -42,6 +42,10 @@ type Manifest struct {
 	// Signatures sign the archive's Statement too, with the post-quantum
 	// algorithms of updates.publicKeys (package pq).
 	Signatures []Signature `json:"signatures,omitempty"`
+	// Release is the Ed25519 signature of ReleaseMessage: the archive's
+	// digest with the version and the channel it is published as
+	// (release.go), which apps of the actnow fork before signature2 require.
+	Release string `json:"release,omitempty"`
 	// AppImage is the app as an AppImage, on Linux, which an app running
 	// as one replaces itself with, when the release has one.
 	AppImage *Image `json:"appImage,omitempty"`
@@ -61,6 +65,8 @@ type Delta struct {
 	Signature  string      `json:"signature"`
 	Signature2 string      `json:"signature2,omitempty"`
 	Signatures []Signature `json:"signatures,omitempty"`
+	// Release signs ReleaseMessage of the delta, from From.
+	Release string `json:"release,omitempty"`
 }
 
 // Archive is the archive of an earlier version. Only `mygo build` reads it,

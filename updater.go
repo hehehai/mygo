@@ -81,8 +81,10 @@ var updateSource atomic.Pointer[UpdateSource]
 // has, an endpoint that needs the user's credentials, or a channel the app
 // chooses while it runs. It serves what `mygo build` publishes, from
 // wherever the app keeps it, and Updater checks it as it checks the feed's:
-// the archive and deltas must be signed with the key of updates.publicKey
-// that the app was built with, or they are not installed.
+// the archive and deltas must carry the release signatures `mygo build`
+// writes (update.ReleaseMessage: the digest with the version and channel),
+// made with the key of updates.publicKey that the app was built with, or
+// they are not installed.
 type UpdateSource interface {
 	// Manifest returns the manifest of the running platform: the JSON that
 	// `mygo build` writes as update-<target>.json, such as
@@ -242,12 +244,14 @@ func checkUpdate(ctx context.Context, src UpdateSource, key, current string, pre
 	if m.Version == "" || m.URL == "" {
 		return nil, errors.New("mygo: checking for updates: incomplete manifest")
 	}
-	if CompareUpdateVersions(m.Version, current) <= 0 {
-		// Nothing newer, as the feed still has the release of an earlier
-		// MyGo, signed without signature2, which offers nothing to check.
+	// A newer version, of a channel this app takes (no beta for an app of a
+	// release, unless its user chose prereleases); the release signature,
+	// checked as Install downloads, binds the version and its channel to
+	// the archive.
+	if !update.Takes(current, m.Version, pre) {
 		return nil, nil
 	}
-	if m.Signature2 == "" {
+	if m.Signature2 == "" && (m.Release == "" || packageUpdateKeys != "") {
 		return nil, fmt.Errorf("mygo: checking for updates: the manifest of %s has no signature2: build it with this MyGo", m.Version)
 	}
 	// Not offered when Install would refuse it for want of a signature.
@@ -468,7 +472,7 @@ func installUpdate(ctx context.Context, get update.Getter, m update.Manifest, ke
 	}
 
 	if d := m.Delta(current); d != nil {
-		err := applyDelta(ctx, get, *d, pub, m.Version, target, work, unpacked, progress)
+		err := applyDelta(ctx, get, *d, pub, m.Version, current, target, work, unpacked, progress)
 		if err == nil {
 			if err := ctx.Err(); err != nil {
 				return err
@@ -489,7 +493,7 @@ func installUpdate(ctx context.Context, get update.Getter, m update.Manifest, ke
 	}
 	archive := filepath.Join(work, "update.tar.gz")
 	file := update.File{App: packageIdentifier, Kind: "archive", Target: updateTarget(), Version: m.Version}
-	if err := download(ctx, get, m.URL, m.Size, file, m.Signature2, m.Signatures, pub, archive, progress); err != nil {
+	if err := download(ctx, get, m.URL, m.Size, file, m.Signature2, m.Signatures, signed{m.Release, m.Version, ""}, pub, archive, progress); err != nil {
 		return err
 	}
 	f, err := os.Open(archive)
@@ -522,13 +526,16 @@ func workPattern(target string) string {
 // applyDelta downloads the delta d into work and makes the new version of
 // the app at target from it, in dir: its bundle on macOS, in dir too, as
 // the bundle of an archive is.
-func applyDelta(ctx context.Context, get update.Getter, d update.Delta, pub ed25519.PublicKey, version, target, work, dir string, progress func(downloaded, total int64)) error {
+func applyDelta(ctx context.Context, get update.Getter, d update.Delta, pub ed25519.PublicKey, version, current, target, work, dir string, progress func(downloaded, total int64)) error {
 	if d.Size <= 0 || d.Size > update.MaxArchiveSize {
 		return fmt.Errorf("invalid size %d", d.Size)
 	}
+	if d.From != current {
+		return fmt.Errorf("the delta updates %s, not %s", d.From, current)
+	}
 	path := filepath.Join(work, "update.delta")
 	file := update.File{App: packageIdentifier, Kind: "delta", Target: updateTarget(), Version: version, From: d.From}
-	if err := download(ctx, get, d.URL, d.Size, file, d.Signature2, d.Signatures, pub, path, progress); err != nil {
+	if err := download(ctx, get, d.URL, d.Size, file, d.Signature2, d.Signatures, signed{d.Release, version, d.From}, pub, path, progress); err != nil {
 		return err
 	}
 	f, err := os.Open(path)
@@ -545,10 +552,20 @@ func applyDelta(ctx context.Context, get update.Getter, d update.Delta, pub ed25
 	return update.ApplyDelta(f, d.Size, d.From, version, target, dir)
 }
 
+// signed is the release signature of a download (update.ReleaseMessage):
+// of the digest with the version it makes, from version from for a delta.
+// Feeds built by a MyGo before signature2 (the actnow fork's release
+// signatures, which published apps of the fork require) carry it alone.
+type signed struct {
+	release, version, from string
+}
+
 // download fetches url, the update file file, with get into the file path
 // and checks its size and the signatures of its statement: signature, with
-// pub, and sigs, with the post-quantum keys the app was built with.
-func download(ctx context.Context, get update.Getter, url string, size int64, file update.File, signature string, sigs []update.Signature, pub ed25519.PublicKey, path string, progress func(downloaded, total int64)) error {
+// pub, and sigs, with the post-quantum keys the app was built with. A file
+// without signature2 must carry a release signature instead, which binds
+// the version, its channel and a delta's base to the digest.
+func download(ctx context.Context, get update.Getter, url string, size int64, file update.File, signature string, sigs []update.Signature, rel signed, pub ed25519.PublicKey, path string, progress func(downloaded, total int64)) error {
 	body, err := get(ctx, url)
 	if err != nil {
 		return err
@@ -570,6 +587,9 @@ func download(ctx context.Context, get update.Getter, url string, size int64, fi
 		return fmt.Errorf("downloaded %d bytes, want %d", n, size)
 	}
 	digest := sum.Sum(nil)
+	if signature == "" && packageUpdateKeys == "" {
+		return update.VerifyRelease(pub, rel.version, rel.from, digest, rel.release)
+	}
 	if err := update.VerifyFile(pub, file, digest, signature); err != nil {
 		return err
 	}
