@@ -247,6 +247,13 @@ type WindowOptions struct {
 	// activating the app, so the app the user was in stays active and gets
 	// the keyboard back when the panel hides.
 	Panel bool
+	// OverMenuBar lets a Panel go over the menu bar, as the shelves that
+	// unfold from the MacBook's notch (Display.Notch) do: on macOS it has
+	// no title bar (AppKit would keep a titled window below the menu bar),
+	// floats above the menu bar and its status items but below the menus
+	// they open, and stays put as the user switches Spaces. It changes
+	// nothing elsewhere or without Panel.
+	OverMenuBar bool
 
 	// Page configures the window's web page.
 	Page PageOptions
@@ -850,6 +857,7 @@ func (w *Window) platformOptions(o *WindowOptions) *platform.WindowOptions {
 	if o.Panel {
 		p.Minimizable, p.Maximizable, p.Fullscreenable = false, false, false
 		p.AlwaysOnTop, p.SkipTaskbar = true, true
+		p.OverMenuBar = o.OverMenuBar
 	}
 	if p.Title == "" {
 		p.Title = App.Name()

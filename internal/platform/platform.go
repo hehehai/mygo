@@ -519,6 +519,9 @@ type WindowOptions struct {
 	// ones included, out of the taskbar and the app switcher, and on macOS
 	// takes the keyboard without activating the app.
 	Panel bool
+	// OverMenuBar lets a Panel go over the menu bar
+	// (mygo.WindowOptions.OverMenuBar).
+	OverMenuBar bool
 
 	// UserScripts are injected into every page, in order.
 	UserScripts []UserScript
