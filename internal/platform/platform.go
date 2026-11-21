@@ -1451,6 +1451,26 @@ type Screen interface {
 	CursorPoint() Point
 }
 
+// SpaceReader is a Window that tells where it is among the Spaces (the
+// virtual desktops) and what decides it: mygo.Window.SpaceInfo. Only
+// macOS has it.
+type SpaceReader interface {
+	SpaceInfo() SpaceInfo
+}
+
+// SpaceInfo is mygo.SpaceInfo.
+type SpaceInfo struct {
+	Known         bool
+	Number        int
+	Visible       bool
+	OnActiveSpace bool
+	Occluded      bool
+	Behavior      uint
+	Level         int
+	Sharing       int
+	Style         uint
+	Rejoined      int
+}
 // KeyGiver is a Window that can let the keyboard go without bringing an
 // app or a window forward (mygo.Window.GiveUpKey; macOS).
 type KeyGiver interface {
