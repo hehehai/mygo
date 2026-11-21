@@ -289,14 +289,18 @@ func (a *Atlas) Grow() bool {
 
 // Repack allocates rects, lasting rectangles of the atlas, again in w×h
 // pixels, tallest first. It returns where each went, or false, changing
-// nothing, when they do not fit.
+// nothing, when they do not fit. Where each goes does not depend on the
+// order of rects (callers collect them from maps): rectangles of one size
+// keep the order of their places in the atlas.
 func (a *Atlas) Repack(rects []image.Rectangle, w, h int) ([]image.Point, bool) {
 	order := make([]int, len(rects))
 	for i := range order {
 		order[i] = i
 	}
 	slices.SortFunc(order, func(i, j int) int {
-		return cmp.Or(cmp.Compare(rects[j].Dy(), rects[i].Dy()), cmp.Compare(rects[j].Dx(), rects[i].Dx()))
+		ri, rj := rects[i], rects[j]
+		return cmp.Or(cmp.Compare(rj.Dy(), ri.Dy()), cmp.Compare(rj.Dx(), ri.Dx()),
+			cmp.Compare(ri.Min.Y, rj.Min.Y), cmp.Compare(ri.Min.X, rj.Min.X))
 	})
 	plan := Atlas{W: w, H: h, top: h}
 	pos := make([]image.Point, len(rects))
