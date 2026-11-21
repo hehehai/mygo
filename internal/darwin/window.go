@@ -231,6 +231,12 @@ type window struct {
 	// pipActive tells that the page's document has a video in picture in
 	// picture, as its pipScript last said.
 	pipActive bool
+	// underlay is a picture under a web view's page, across underRect;
+	// paneAt is where its pane was last placed, paneSize the size of the
+	// pane's bounds (webview_underlay.go).
+	underlay          id
+	underRect, paneAt platform.RectF
+	paneSize          NSSize
 }
 
 func (b *Backend) NewWindow(o *platform.WindowOptions, h platform.WindowHandler) (platform.Window, error) {
@@ -3743,5 +3749,6 @@ func registerWebViewClass() {
 			return byte(sendSuper(self, "MyGoWebView", cmd, uintptr(info))) != 0
 		}),
 	}...)
+	registerUnderlayViewClass() // webview_underlay.go
 	classDef("MyGoWebView", "WKWebView", nil, methods)
 }
