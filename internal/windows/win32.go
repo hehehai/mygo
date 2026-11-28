@@ -438,16 +438,10 @@ const (
 
 	idcArrow = 32512
 
-	dwmwaExtendedFrameBounds    = 9
-	dwmwaUseImmersiveDarkMode   = 20
-	dwmwaWindowCornerPreference = 33
-	dwmwaCaptionColor           = 35
-	dwmwaSystemBackdropType     = 38
-
-	dwmColorNone = 0xFFFFFFFE // DWMWA_COLOR_NONE: no color, not the accent
-
-	dwmwcpDefault = 0 // DWM_WINDOW_CORNER_PREFERENCE
-	dwmwcpRound   = 2
+	dwmwaExtendedFrameBounds  = 9
+	dwmwaUseImmersiveDarkMode = 20
+	dwmwaCaptionColor         = 35
+	dwmwaSystemBackdropType   = 38
 
 	lwaAlpha = 0x2
 	ulwAlpha = 0x2
