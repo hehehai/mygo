@@ -65,6 +65,9 @@ type host interface {
 	// setDataDragPreview shows img, the point hot under the pointer, as
 	// the preview of the native drag the window started, while it lasts.
 	setDataDragPreview(img image.Image, hot image.Point)
+	// setDataDragPreviews shows distinct previews for a multi-item native
+	// drag, with hot of the primary preview under the pointer.
+	setDataDragPreviews(imgs []image.Image, hot image.Point)
 	setDropFormats([]transfer.Format)
 	titleBarDoubleClicked()
 	// setMaximizeButton tells where the view shows the window's maximize
@@ -1754,6 +1757,8 @@ func (rt *engine) commitElement(e *node, clip Rect, hidden bool) {
 	vis := e.visualRect(Rect{e.x, e.y, e.w, e.h})
 	v := intersect(vis, clip)
 	s.vx, s.vy, s.vw, s.vh, s.reposed = v.X, v.Y, v.W, v.H, false
+	s.rx, s.ry, s.rw, s.rh = vis.X, vis.Y, vis.W, vis.H
+	s.radii = e.radius
 	s.cx, s.cy = e.x+e.contentX(), e.y+e.contentY()
 	s.cw, s.ch = max(e.w-e.padX(), 0), max(e.h-e.padY(), 0)
 	barFlags := e.flags & (flagScrollX | flagScrollY)

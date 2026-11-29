@@ -53,6 +53,17 @@ type DragOptions struct {
 	// preview is displayed in DIPs (one pixel per DIP).
 	Preview image.Image
 	Hotspot image.Point
+	// Previews, when non-empty, supplies distinct preview images for the
+	// first items of a multi-item native drag (index 0 is the primary item
+	// under the pointer, followed by secondary items stacked behind it).
+	// Ignored when PreviewFrom returns images.
+	Previews []image.Image
+	// PreviewFrom, when non-nil, builds the drag preview(s) lazily on the
+	// main thread only when a drag actually starts. Returning a hotspot
+	// with a negative coordinate computes the hotspot from where the
+	// pointer pressed the source element. Returning nil falls back to
+	// Previews, Preview, or a snapshot of the element.
+	PreviewFrom func() ([]image.Image, image.Point)
 	// Done runs on the main thread exactly once, including cancellation,
 	// startup failure and source-window destruction. Delete or remove the
 	// original only after a successful Move; MyGo never deletes files.

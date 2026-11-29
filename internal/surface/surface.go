@@ -34,6 +34,9 @@ type Conn struct {
 	// SetDataDragPreview changes the preview of the drag StartDataDrag
 	// started, while it lasts (hot: the point under the pointer).
 	SetDataDragPreview func(image.Image, image.Point)
+	// SetDataDragPreviews changes the distinct previews of a multi-item
+	// drag StartDataDrag started, while it lasts.
+	SetDataDragPreviews func([]image.Image, image.Point)
 	// IsDark reports the system's dark appearance, and Preferences the
 	// settings of the desktop that controls follow, which ThemeChanged
 	// tells changes of as well.

@@ -889,6 +889,13 @@ func (h *windowHost) setDataDragPreview(img image.Image, hot image.Point) {
 		h.conn.SetDataDragPreview(img, hot)
 	}
 }
+func (h *windowHost) setDataDragPreviews(imgs []image.Image, hot image.Point) {
+	if h.conn.SetDataDragPreviews != nil {
+		h.conn.SetDataDragPreviews(imgs, hot)
+	} else if len(imgs) > 0 && h.conn.SetDataDragPreview != nil {
+		h.conn.SetDataDragPreview(imgs[0], hot)
+	}
+}
 func (h *windowHost) setDropFormats(f []transfer.Format) { h.conn.Surface.SetDropFormats(f) }
 
 func (h *windowHost) post(fn func()) {

@@ -3,10 +3,12 @@ package ui
 import (
 	"image"
 	"image/draw"
+	"math"
 	"slices"
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/raster"
+	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/transfer"
 )
 
@@ -182,7 +184,9 @@ func (rt *engine) syncDropFormats() {
 }
 
 // dataPreview snapshots the last scene, resampling the source's visible
-// bounds to the window's DIPs. No GPU readback or native API is needed.
+// bounds to the window's DIPs. When the source has rounded corners, an
+// anti-aliased rounded-rectangle alpha mask removes opaque page-background
+// corners. No GPU readback or native API is needed.
 func (rt *engine) dataPreview(s *state) (image.Image, image.Point) {
 	_, _, scale := rt.size()
 	z := rt.zoomFactor()
@@ -194,18 +198,99 @@ func (rt *engine) dataPreview(s *state) (image.Image, image.Point) {
 	renderer.Render(&rt.scene)
 	m := &renderer.Image
 	img := image.NewRGBA(image.Rect(0, 0, w, h))
-	for y := 0; y < h; y++ {
-		for x := 0; x < w; x++ {
-			px, py := int((s.vx+float32(x)/z)*scale), int((s.vy+float32(y)/z)*scale)
-			if px < 0 || py < 0 || px >= m.W || py >= m.H {
+	step := float64(scale) / float64(z)
+	if step <= 1.01 && step >= 0.99 {
+		for y := 0; y < h; y++ {
+			py := int((s.vy + (float32(y)+0.5)/z) * scale)
+			if py < 0 || py >= m.H {
 				continue
 			}
-			i, j := (py*m.W+px)*4, (y*w+x)*4
-			img.Pix[j], img.Pix[j+1], img.Pix[j+2], img.Pix[j+3] = m.Pix[i+2], m.Pix[i+1], m.Pix[i], m.Pix[i+3]
+			for x := 0; x < w; x++ {
+				px := int((s.vx + (float32(x)+0.5)/z) * scale)
+				if px < 0 || px >= m.W {
+					continue
+				}
+				i, j := (py*m.W+px)*4, (y*w+x)*4
+				img.Pix[j], img.Pix[j+1], img.Pix[j+2], img.Pix[j+3] = m.Pix[i+2], m.Pix[i+1], m.Pix[i], m.Pix[i+3]
+			}
+		}
+	} else {
+		// Area-average physical pixels covered by each DIP pixel (e.g. 2x Retina).
+		for y := 0; y < h; y++ {
+			fy0 := float64(s.vy+float32(y)/z) * float64(scale)
+			fy1 := float64(s.vy+float32(y+1)/z) * float64(scale)
+			iy0 := max(int(math.Floor(fy0)), 0)
+			iy1 := min(int(math.Ceil(fy1)), m.H)
+			if iy0 >= iy1 {
+				continue
+			}
+			for x := 0; x < w; x++ {
+				fx0 := float64(s.vx+float32(x)/z) * float64(scale)
+				fx1 := float64(s.vx+float32(x+1)/z) * float64(scale)
+				ix0 := max(int(math.Floor(fx0)), 0)
+				ix1 := min(int(math.Ceil(fx1)), m.W)
+				if ix0 >= ix1 {
+					continue
+				}
+				var r, g, bl, a, wsum float64
+				for sy := iy0; sy < iy1; sy++ {
+					wy := min(float64(sy+1), fy1) - max(float64(sy), fy0)
+					if wy <= 0 {
+						continue
+					}
+					row := sy * m.W
+					for sx := ix0; sx < ix1; sx++ {
+						wx := min(float64(sx+1), fx1) - max(float64(sx), fx0)
+						if wx <= 0 {
+							continue
+						}
+						wt := wx * wy
+						i := (row + sx) * 4
+						r += float64(m.Pix[i+2]) * wt
+						g += float64(m.Pix[i+1]) * wt
+						bl += float64(m.Pix[i]) * wt
+						a += float64(m.Pix[i+3]) * wt
+						wsum += wt
+					}
+				}
+				if wsum > 0 {
+					inv := 1 / wsum
+					oa := uint8(min(max(int(math.Round(a*inv)), 0), 255))
+					j := (y*w + x) * 4
+					img.Pix[j] = min(uint8(min(max(int(math.Round(r*inv)), 0), 255)), oa)
+					img.Pix[j+1] = min(uint8(min(max(int(math.Round(g*inv)), 0), 255)), oa)
+					img.Pix[j+2] = min(uint8(min(max(int(math.Round(bl*inv)), 0), 255)), oa)
+					img.Pix[j+3] = oa
+				}
+			}
 		}
 	}
+	if s.radii[0] > 0 || s.radii[1] > 0 || s.radii[2] > 0 || s.radii[3] > 0 {
+		rw, rh := s.rw*z, s.rh*z
+		if rw <= 0 || rh <= 0 {
+			rw, rh = float32(w), float32(h)
+		}
+		rc := scene.Rect{X: (s.rx - s.vx) * z, Y: (s.ry - s.vy) * z, W: rw, H: rh}
+		radii := [4]float32{s.radii[0] * z, s.radii[1] * z, s.radii[2] * z, s.radii[3] * z}
+		raster.MaskRoundedRect(img, rc, radii, continuousCorners)
+	}
+	return img, rt.dataPreviewHotspot(s, w, h)
+}
+
+func (rt *engine) dataPreviewHotspot(s *state, w, h int) image.Point {
+	if w <= 0 || h <= 0 {
+		return image.Point{}
+	}
+	z := rt.zoomFactor()
 	x, y := s.world.Point(s.x+s.pressX, s.y+s.pressY)
-	return img, image.Pt(min(max(int((x-s.vx)*z), 0), w-1), min(max(int((y-s.vy)*z), 0), h-1))
+	hx, hy := int((x-s.vx)*z), int((y-s.vy)*z)
+	if s.vw > 0 && int(s.vw*z) != w {
+		hx = int((x - s.vx) / s.vw * float32(w))
+	}
+	if s.vh > 0 && int(s.vh*z) != h {
+		hy = int((y - s.vy) / s.vh * float32(h))
+	}
+	return image.Pt(min(max(hx, 0), w-1), min(max(hy, 0), h-1))
 }
 
 // DataDragInfo is a native drag over the window: where the pointer is, in
@@ -256,45 +341,93 @@ func (c *context) ScaleDataDrag(scale float32) {
 		return
 	}
 	d.scale = scale
+	if len(d.previews) > 0 {
+		scaled := make([]image.Image, 0, len(d.previews))
+		var hot image.Point
+		for i, src := range d.previews {
+			img, h := scalePreview(src, d.hot, scale)
+			if img != nil {
+				if i == 0 {
+					hot = h
+				}
+				scaled = append(scaled, img)
+			}
+		}
+		if len(scaled) > 0 {
+			rt.host.setDataDragPreviews(scaled, hot)
+		}
+		return
+	}
 	img, hot := scalePreview(d.preview, d.hot, scale)
 	if img != nil {
 		rt.host.setDataDragPreview(img, hot)
 	}
 }
 
-// scalePreview is img at scale of its size, each pixel the mean of those
-// under it, with hot moved with it.
+// scalePreview is img at scale of its size using area-weighted resampling in
+// premultiplied RGBA, preserving anti-aliased transparent corners without
+// staircase aliasing or dark/light edge halos, with hot moved with it.
 func scalePreview(img image.Image, hot image.Point, scale float32) (image.Image, image.Point) {
+	if img == nil {
+		return nil, image.Point{}
+	}
 	b := img.Bounds()
 	if scale == 1 {
 		return img, hot
 	}
 	sw, sh := b.Dx(), b.Dy()
-	w, h := max(int(float32(sw)*scale+0.5), 1), max(int(float32(sh)*scale+0.5), 1)
 	if sw <= 0 || sh <= 0 {
 		return nil, image.Point{}
 	}
+	w, h := max(int(float32(sw)*scale+0.5), 1), max(int(float32(sh)*scale+0.5), 1)
 	src, ok := img.(*image.RGBA)
 	if !ok || src.Rect.Min != (image.Point{}) {
 		src = image.NewRGBA(image.Rect(0, 0, sw, sh))
 		draw.Draw(src, src.Rect, img, b.Min, draw.Src)
 	}
 	out := image.NewRGBA(image.Rect(0, 0, w, h))
+	sxScale := float64(sw) / float64(w)
+	syScale := float64(sh) / float64(h)
 	for y := 0; y < h; y++ {
-		y0, y1 := y*sh/h, max((y+1)*sh/h, y*sh/h+1)
+		fy0 := float64(y) * syScale
+		fy1 := float64(y+1) * syScale
+		iy0 := int(math.Floor(fy0))
+		iy1 := min(int(math.Ceil(fy1)), sh)
 		for x := 0; x < w; x++ {
-			x0, x1 := x*sw/w, max((x+1)*sw/w, x*sw/w+1)
-			var r, g, bl, a, n uint32
-			for sy := y0; sy < y1; sy++ {
+			fx0 := float64(x) * sxScale
+			fx1 := float64(x+1) * sxScale
+			ix0 := int(math.Floor(fx0))
+			ix1 := min(int(math.Ceil(fx1)), sw)
+			var r, g, bl, a, wsum float64
+			for sy := iy0; sy < iy1; sy++ {
+				wy := min(float64(sy+1), fy1) - max(float64(sy), fy0)
+				if wy <= 0 {
+					continue
+				}
 				row := src.Pix[sy*src.Stride:]
-				for sx := x0; sx < x1; sx++ {
+				for sx := ix0; sx < ix1; sx++ {
+					wx := min(float64(sx+1), fx1) - max(float64(sx), fx0)
+					if wx <= 0 {
+						continue
+					}
+					wt := wx * wy
 					p := row[sx*4 : sx*4+4]
-					r, g, bl, a = r+uint32(p[0]), g+uint32(p[1]), bl+uint32(p[2]), a+uint32(p[3])
-					n++
+					r += float64(p[0]) * wt
+					g += float64(p[1]) * wt
+					bl += float64(p[2]) * wt
+					a += float64(p[3]) * wt
+					wsum += wt
 				}
 			}
-			o := out.Pix[y*out.Stride+x*4:]
-			o[0], o[1], o[2], o[3] = uint8(r/n), uint8(g/n), uint8(bl/n), uint8(a/n)
+			if wsum > 0 {
+				inv := 1 / wsum
+				oa := uint8(min(max(int(math.Round(a*inv)), 0), 255))
+				o := out.Pix[y*out.Stride+x*4:]
+				o[0] = min(uint8(min(max(int(math.Round(r*inv)), 0), 255)), oa)
+				o[1] = min(uint8(min(max(int(math.Round(g*inv)), 0), 255)), oa)
+				o[2] = min(uint8(min(max(int(math.Round(bl*inv)), 0), 255)), oa)
+				o[3] = oa
+			}
 		}
 	}
 	hx := min(max(int(float32(hot.X)*float32(w)/float32(sw)), 0), w-1)

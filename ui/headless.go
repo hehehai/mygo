@@ -104,8 +104,9 @@ type headless struct {
 	dragOp transfer.Operation
 	// dragPreview is the drag's preview, as its source gave it or as
 	// ScaleDataDrag changed it since, with its point under the pointer.
-	dragPreview image.Image
-	dragHot     image.Point
+	dragPreview  image.Image
+	dragPreviews []image.Image
+	dragHot      image.Point
 	// webViews are where the last frame showing web views showed them;
 	// tabbedInto the web view Tab gave the keyboard last, from its end
 	// when tabbedBack.
@@ -206,18 +207,32 @@ func (h *headless) clipboardFormats() []transfer.Format { return h.readClipboard
 func (h *headless) startDataDrag(d transfer.Data, local any, o transfer.DragOptions, x, y float32) error {
 	h.dragData, h.dragLocal, h.dragOptions = d.Snapshot(), local, o
 	h.dragPreview, h.dragHot = o.Preview, o.Hotspot
+	if len(o.Previews) > 0 {
+		h.dragPreviews = slices.Clone(o.Previews)
+		if h.dragPreview == nil {
+			h.dragPreview = h.dragPreviews[0]
+		}
+	} else {
+		h.dragPreviews = nil
+	}
 	return nil
 }
 func (h *headless) setDataDragPreview(img image.Image, hot image.Point) {
 	if h.dragOptions.Done != nil {
-		h.dragPreview, h.dragHot = img, hot
+		h.dragPreview, h.dragPreviews, h.dragHot = img, nil, hot
+	}
+}
+func (h *headless) setDataDragPreviews(imgs []image.Image, hot image.Point) {
+	if h.dragOptions.Done != nil && len(imgs) > 0 {
+		h.dragPreviews = slices.Clone(imgs)
+		h.dragPreview, h.dragHot = imgs[0], hot
 	}
 }
 func (h *headless) cancelDataDrag() { h.finishDataDrag(transfer.Result{Canceled: true}) }
 func (h *headless) finishDataDrag(r transfer.Result) {
 	done := h.dragOptions.Done
 	h.dragData, h.dragLocal, h.dragOptions = transfer.Data{}, nil, transfer.DragOptions{}
-	h.dragPreview, h.dragHot = nil, image.Point{}
+	h.dragPreview, h.dragPreviews, h.dragHot = nil, nil, image.Point{}
 	if done != nil {
 		done(r)
 	}
@@ -1293,6 +1308,19 @@ func (t *Tester) DraggedData() (transfer.Data, bool) {
 // Context.ScaleDataDrag made of it since. nil without a drag.
 func (t *Tester) DraggedPreview() (image.Image, image.Point) {
 	return t.h.dragPreview, t.h.dragHot
+}
+
+// DraggedPreviews returns the active drag's distinct preview images (falling
+// back to a 1-element slice containing DraggedPreview when only one preview
+// was set), with the primary hotspot under the pointer. nil without a drag.
+func (t *Tester) DraggedPreviews() ([]image.Image, image.Point) {
+	if len(t.h.dragPreviews) > 0 {
+		return slices.Clone(t.h.dragPreviews), t.h.dragHot
+	}
+	if t.h.dragPreview != nil {
+		return []image.Image{t.h.dragPreview}, t.h.dragHot
+	}
+	return nil, image.Point{}
 }
 
 // DragDraggedDataOver brings the drag an element of this window started

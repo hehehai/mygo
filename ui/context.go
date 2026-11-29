@@ -789,6 +789,10 @@ type state struct {
 	// visible part as commit found it.
 	x, y, w, h     float32
 	vx, vy, vw, vh float32
+	// rx, ry, rw, rh is the element's unclipped visual box in the last
+	// frame, and radii its corner radii, for rounded drag previews.
+	rx, ry, rw, rh float32
+	radii          [4]float32
 	reposed        bool
 	parent         uint64
 	flags          uint32

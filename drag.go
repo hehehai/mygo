@@ -40,8 +40,10 @@ var activeDataDrag *dataSource
 // It is safe from any goroutine. An immediate validation error starts no
 // session and does not call Done.
 func (w *Window) StartDataDrag(data transfer.Data, options DragOptions) error {
-	pix, width, height := dragImage(options.Preview)
-	return onMainValue(func() error { return w.startDataDragPrepared(data, nil, options, -1, -1, pix, width, height) })
+	pix, width, height, previews := dragImages(options.Preview, options.Previews)
+	return onMainValue(func() error {
+		return w.startDataDragPrepared(data, nil, options, -1, -1, pix, width, height, previews)
+	})
 }
 
 // CancelDataDrag cancels a native data drag sourced by this window. It is
@@ -49,11 +51,11 @@ func (w *Window) StartDataDrag(data transfer.Data, options DragOptions) error {
 func (w *Window) CancelDataDrag() { onMain(func() { w.cancelDataDrag() }) }
 
 func (w *Window) startDataDrag(data transfer.Data, local any, options DragOptions, x, y float64) error {
-	pix, width, height := dragImage(options.Preview)
-	return w.startDataDragPrepared(data, local, options, x, y, pix, width, height)
+	pix, width, height, previews := dragImages(options.Preview, options.Previews)
+	return w.startDataDragPrepared(data, local, options, x, y, pix, width, height, previews)
 }
 
-func (w *Window) startDataDragPrepared(data transfer.Data, local any, options DragOptions, x, y float64, pix []byte, width, height int) error {
+func (w *Window) startDataDragPrepared(data transfer.Data, local any, options DragOptions, x, y float64, pix []byte, width, height int, previews []platform.DragPreview) error {
 	if w.native == nil {
 		return errDestroyed
 	}
@@ -76,7 +78,7 @@ func (w *Window) startDataDragPrepared(data transfer.Data, local any, options Dr
 	activeDataDrag = src
 	req := platform.DragRequest{Data: src.data, Session: src.token, Operations: operations, LocalOperations: inApp,
 		X: x, Y: y, Preview: pix, Width: width, Height: height,
-		HotX: options.Hotspot.X, HotY: options.Hotspot.Y, Done: src.finish}
+		HotX: options.Hotspot.X, HotY: options.Hotspot.Y, Previews: previews, Done: src.finish}
 	// OLE tracks in a nested event loop. Enter it after the input callback
 	// returns, so UI input and frames are never suspended halfway through.
 	postMain(func() {
@@ -109,6 +111,62 @@ func (w *Window) setDataDragPreview(img image.Image, hot image.Point) {
 	}
 	pix, width, height := dragImage(img)
 	ps.SetDataDragPreview(pix, width, height, hot.X, hot.Y)
+}
+
+// setDataDragPreviews shows imgs as the distinct previews of the window's
+// multi-item native drag, hot under the pointer.
+func (w *Window) setDataDragPreviews(imgs []image.Image, hot image.Point) {
+	s := activeDataDrag
+	if s == nil || s.w != w || w.conn == nil || len(imgs) == 0 {
+		return
+	}
+	mps, ok := w.conn.Surface.(platform.MultiDragPreviewSurface)
+	if !ok {
+		w.setDataDragPreview(imgs[0], hot)
+		return
+	}
+	previews := make([]platform.DragPreview, 0, len(imgs))
+	for _, img := range imgs {
+		if img == nil {
+			continue
+		}
+		b := img.Bounds()
+		if b.Dx() <= 0 || b.Dy() <= 0 || b.Dx() > 4096 || b.Dy() > 4096 {
+			continue
+		}
+		pix, width, height := dragImage(img)
+		previews = append(previews, platform.DragPreview{Pix: pix, Width: width, Height: height})
+	}
+	if len(previews) == 0 {
+		return
+	}
+	mps.SetDataDragPreviews(previews, hot.X, hot.Y)
+}
+
+func dragImages(primary image.Image, list []image.Image) ([]byte, int, int, []platform.DragPreview) {
+	if len(list) == 0 {
+		pix, w, h := dragImage(primary)
+		return pix, w, h, nil
+	}
+	previews := make([]platform.DragPreview, 0, len(list))
+	for _, img := range list {
+		if img == nil {
+			continue
+		}
+		pix, w, h := dragImage(img)
+		if len(pix) > 0 {
+			previews = append(previews, platform.DragPreview{Pix: pix, Width: w, Height: h})
+		}
+	}
+	if len(previews) == 0 {
+		pix, w, h := dragImage(primary)
+		return pix, w, h, nil
+	}
+	if primary != nil && primary != list[0] {
+		pix, w, h := dragImage(primary)
+		return pix, w, h, previews
+	}
+	return previews[0].Pix, previews[0].Width, previews[0].Height, previews
 }
 
 func dragImage(img image.Image) ([]byte, int, int) {

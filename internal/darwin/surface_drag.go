@@ -231,23 +231,58 @@ func (s *surface) StartDataDrag(r platform.DragRequest) {
 	withPool(func() {
 		src := &macDataSource{r: r, s: s, obj: send(send(class("MyGoDragSource"), "alloc"), "init")}
 		macDragSources[src.obj], s.dataDrag = src, src
-		img := send(class("NSImage"), "imageNamed:", uintptr(nsString("NSMultipleDocuments")))
-		width, height := r.Width, r.Height
-		if len(r.Preview) > 0 {
-			img = dragNSImage(r.Preview, width, height)
-		} else {
-			width, height = 32, 32
+		var imgs []id
+		var sizes []NSSize
+		if len(r.Previews) > 0 {
+			for _, pv := range r.Previews {
+				if len(pv.Pix) >= 4*pv.Width*pv.Height && pv.Width > 0 && pv.Height > 0 {
+					imgs = append(imgs, dragNSImage(pv.Pix, pv.Width, pv.Height))
+					sizes = append(sizes, NSSize{float64(pv.Width), float64(pv.Height)})
+				}
+			}
+		}
+		multi := len(imgs) > 0
+		if !multi {
+			if len(r.Preview) > 0 && r.Width > 0 && r.Height > 0 {
+				imgs = []id{dragNSImage(r.Preview, r.Width, r.Height)}
+				sizes = []NSSize{{float64(r.Width), float64(r.Height)}}
+			} else {
+				imgs = []id{send(class("NSImage"), "imageNamed:", uintptr(nsString("NSMultipleDocuments")))}
+				sizes = []NSSize{{32, 32}}
+			}
 		}
 		x, y := r.X, r.Y
 		if x < 0 || y < 0 {
 			p := msgPointFromView(s.view, sel("convertPoint:fromView:"), msgPoint(s.w.lastMouseDown, sel("locationInWindow")), 0)
 			x, y = p.X, p.Y
 		}
+		step := 3
+		if multi {
+			step = 5
+			if sizes[0].Width < 96 && sizes[0].Height < 96 {
+				step = 3
+			}
+		}
 		var dragging []id
 		for n, pb := range src.pasteboardItems() {
 			di := autorelease(send(send(class("NSDraggingItem"), "alloc"), "initWithPasteboardWriter:", uintptr(pb)))
-			frame := NSRect{Origin: NSPoint{x - float64(r.HotX) + float64(n*3), y - float64(r.HotY) + float64(n*3)}, Size: NSSize{float64(width), float64(height)}}
-			msgDraggingFrame(di, sel("setDraggingFrame:contents:"), frame, img)
+			var itemImg id
+			var sz NSSize
+			var off float64
+			if multi {
+				if n < len(imgs) {
+					itemImg, sz = imgs[n], sizes[n]
+					off = float64(n * step)
+				} else {
+					itemImg, sz = 0, sizes[0]
+					off = float64((len(imgs) - 1) * step)
+				}
+			} else {
+				itemImg, sz = imgs[0], sizes[0]
+				off = float64(min(n, 4) * step)
+			}
+			frame := NSRect{Origin: NSPoint{x - float64(r.HotX) + off, y - float64(r.HotY) + off}, Size: sz}
+			msgDraggingFrame(di, sel("setDraggingFrame:contents:"), frame, itemImg)
 			dragging = append(dragging, di)
 		}
 		src.session = retain(send(s.view, "beginDraggingSessionWithItems:event:source:", uintptr(nsArray(dragging...)), uintptr(s.w.lastMouseDown), uintptr(src.obj)))
@@ -282,6 +317,52 @@ func (s *surface) SetDataDragPreview(preview []byte, width, height, hotX, hotY i
 		block := newBlock(func(_ objc.Block, item id, n int, stop uintptr) {
 			off := float64(min(n, 4) * step)
 			frame := NSRect{Origin: NSPoint{at.X - float64(hotX) + off, at.Y + float64(hotY) - float64(height) - off}, Size: NSSize{float64(width), float64(height)}}
+			msgDraggingFrame(item, sel("setDraggingFrame:contents:"), frame, img)
+		})
+		send(src.session, "enumerateDraggingItemsWithOptions:forView:classes:searchOptions:usingBlock:",
+			0, 0, uintptr(classes), uintptr(send(class("NSDictionary"), "dictionary")), uintptr(block))
+		block.Release()
+	})
+}
+
+// SetDataDragPreviews shows distinct previews for the first items of a
+// multi-item native drag, (hotX, hotY) of the primary item under the pointer
+// (platform.MultiDragPreviewSurface).
+func (s *surface) SetDataDragPreviews(previews []platform.DragPreview, hotX, hotY int) {
+	src := s.dataDrag
+	if src == nil || src.session == 0 || len(previews) == 0 {
+		return
+	}
+	withPool(func() {
+		imgs := make([]id, 0, len(previews))
+		sizes := make([]NSSize, 0, len(previews))
+		for _, pv := range previews {
+			if len(pv.Pix) >= 4*pv.Width*pv.Height && pv.Width > 0 && pv.Height > 0 {
+				imgs = append(imgs, dragNSImage(pv.Pix, pv.Width, pv.Height))
+				sizes = append(sizes, NSSize{float64(pv.Width), float64(pv.Height)})
+			}
+		}
+		if len(imgs) == 0 {
+			return
+		}
+		at := msgPoint(src.session, sel("draggingLocation"))
+		step := 5
+		if sizes[0].Width < 96 && sizes[0].Height < 96 {
+			step = 3
+		}
+		classes := nsArray(class("NSPasteboardItem"))
+		block := newBlock(func(_ objc.Block, item id, n int, stop uintptr) {
+			var img id
+			var sz NSSize
+			var off float64
+			if n < len(imgs) {
+				img, sz = imgs[n], sizes[n]
+				off = float64(n * step)
+			} else {
+				img, sz = 0, sizes[0]
+				off = float64((len(imgs) - 1) * step)
+			}
+			frame := NSRect{Origin: NSPoint{at.X - float64(hotX) + off, at.Y + float64(hotY) - sz.Height - off}, Size: sz}
 			msgDraggingFrame(item, sel("setDraggingFrame:contents:"), frame, img)
 		})
 		send(src.session, "enumerateDraggingItemsWithOptions:forView:classes:searchOptions:usingBlock:",

@@ -6,6 +6,12 @@ import "github.com/egoist/mygo/transfer"
 // It never contains a pointer. Only the core resolves it while a drag lives.
 const DragSessionFormat transfer.Format = "application/x-mygo-drag-session"
 
+// DragPreview is one premultiplied BGRA preview image (one pixel per DIP).
+type DragPreview struct {
+	Pix           []byte
+	Width, Height int
+}
+
 // DragRequest starts a native drag on the main thread during a pointer
 // gesture. Done must be called exactly once on the main thread. Windows
 // may run a native nested event loop; other backends return immediately.
@@ -20,7 +26,10 @@ type DragRequest struct {
 	X, Y                      float64
 	Preview                   []byte // premultiplied BGRA, one pixel per DIP
 	Width, Height, HotX, HotY int
-	Done                      func(transfer.Result)
+	// Previews, when non-empty, supplies distinct preview images for the
+	// first items of a multi-item drag (index 0 is the primary item).
+	Previews []DragPreview
+	Done     func(transfer.Result)
 }
 
 // OperationsFor is what the drag offers a destination of this process
@@ -55,4 +64,10 @@ type DataDragEvent struct {
 // only; nothing without such a drag.
 type DragPreviewSurface interface {
 	SetDataDragPreview(preview []byte, width, height, hotX, hotY int)
+}
+
+// MultiDragPreviewSurface is a surface that can update distinct preview
+// images for the first items of a multi-item native drag (macOS).
+type MultiDragPreviewSurface interface {
+	SetDataDragPreviews(previews []DragPreview, hotX, hotY int)
 }

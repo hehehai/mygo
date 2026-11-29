@@ -35,9 +35,10 @@ func (w *Window) attachContent(content Content) {
 		Surface:            s,
 		Window:             w,
 		Clipboard:          backend().Clipboard(),
-		StartDataDrag:      w.startDataDrag,
-		CancelDataDrag:     w.cancelDataDrag,
-		SetDataDragPreview: w.setDataDragPreview,
+		StartDataDrag:       w.startDataDrag,
+		CancelDataDrag:      w.cancelDataDrag,
+		SetDataDragPreview:  w.setDataDragPreview,
+		SetDataDragPreviews: w.setDataDragPreviews,
 		StartDrag: func() {
 			if w.native != nil {
 				w.native.StartDrag()

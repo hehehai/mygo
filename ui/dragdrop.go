@@ -36,10 +36,12 @@ type valueDrag struct {
 	canceled bool
 	native   bool
 	// preview is a native drag's preview as it started, hot its point
-	// under the pointer; scale what ScaleDataDrag shows of it (0: 1).
-	preview image.Image
-	hot     image.Point
-	scale   float32
+	// under the pointer; previews holds distinct previews for multi-item
+	// drags; scale what ScaleDataDrag shows of it (0: 1).
+	preview  image.Image
+	previews []image.Image
+	hot      image.Point
+	scale    float32
 	// count is how many things the value stands for, as rows dragged
 	// (countedDrag), for the badge beside the pointer.
 	count int
@@ -215,7 +217,22 @@ func (rt *engine) dragMove(x, y float32) {
 		if src := s.dataSource; src != nil {
 			d.native = true
 			options := src.options
-			if options.Preview == nil {
+			if options.PreviewFrom != nil {
+				if imgs, hot := options.PreviewFrom(); len(imgs) > 0 {
+					options.Previews = imgs
+					options.Preview = imgs[0]
+					if hot.X < 0 || hot.Y < 0 {
+						b := imgs[0].Bounds()
+						options.Hotspot = rt.dataPreviewHotspot(s, b.Dx(), b.Dy())
+					} else {
+						options.Hotspot = hot
+					}
+				}
+			}
+			if len(options.Previews) > 0 && options.Preview == nil {
+				options.Preview = options.Previews[0]
+			}
+			if len(options.Previews) == 0 && options.Preview == nil {
 				options.Preview, options.Hotspot = rt.dataPreview(s)
 			}
 			done := options.Done
@@ -233,7 +250,7 @@ func (rt *engine) dragMove(x, y float32) {
 					done(result)
 				}
 			}
-			d.preview, d.hot = options.Preview, options.Hotspot
+			d.preview, d.previews, d.hot = options.Preview, options.Previews, options.Hotspot
 			if err := rt.host.startDataDrag(src.data(), value, options, x*rt.zoomFactor(), y*rt.zoomFactor()); err != nil {
 				options.Done(transfer.Result{Err: err})
 			}
