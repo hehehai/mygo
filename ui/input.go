@@ -919,6 +919,13 @@ func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 	// menu or a middle click, leave it.
 	if i := e.layerIndex(id); button == 0 && !keep && (id == 0 || i < 0 || e.layers[i].flags&layerKeepFocus == 0) {
 		e.setFocus(focus, false)
+		if focus != 0 && e.n(focus).flags&flagTextInput != 0 {
+			// A text input pressed: the window asks for the keyboard,
+			// which a panel that takes it only for text does not take
+			// by itself (the host does nothing where the window has
+			// it, or takes it anyway).
+			e.host.takeKeyboard()
+		}
 	}
 	if target == 0 {
 		return

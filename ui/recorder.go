@@ -187,6 +187,7 @@ func (h *recordHost) requestFrame()                            { h.asked = true 
 func (h *recordHost) present(s *scene.Scene)                   { h.last = s }
 func (h *recordHost) setCursor(style.CursorShape)              {}
 func (h *recordHost) setTextInput(platform.TextInputState)     {}
+func (h *recordHost) takeKeyboard()                            {}
 func (h *recordHost) updateAccessibility(*platform.AccessTree) {}
 func (h *recordHost) clipboard() clipboard                     { return &h.clip }
 func (h *recordHost) now() time.Time                           { return h.clock }

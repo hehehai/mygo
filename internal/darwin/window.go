@@ -318,7 +318,12 @@ func (w *window) create() {
 		// NSPanel becomes key only when a view needs it (the default). A
 		// hidden page has no first responder yet: Show would order the
 		// panel front without the keyboard while another app is active.
-		if o.Focusable {
+		if o.KeyboardOnlyForText || !o.Focusable {
+			// Clicks do not take the keyboard (MyGoSurfaceView's
+			// needsPanelToBecomeKey); text inputs do (surface.TakeKeyboard)
+			// where the panel is Focusable at all (canBecomeKeyWindow).
+			send(w.win, "setBecomesKeyOnlyIfNeeded:", 1)
+		} else {
 			send(w.win, "setBecomesKeyOnlyIfNeeded:", 0)
 		}
 	} else {
@@ -2780,6 +2785,13 @@ func (b *Backend) windowFor(delegate id) *window {
 	return w
 }
 
+// panelCanBecomeKey is MyGoPanel's canBecomeKeyWindow: a panel takes the
+// keyboard unless it is not Focusable (mygo.PanelKeyboardNever).
+func panelCanBecomeKey(self id, _ objc.SEL) bool {
+	w := theBackend.byNSWindow[self]
+	return w == nil || w.opts.Focusable
+}
+
 func registerWindowClasses() {
 	// WebKit moves the keyboard out of a page past its ends through the
 	// window's key view loop: a web view in native UI gives it back to
@@ -2804,10 +2816,7 @@ func registerWindowClasses() {
 	// activating the app, and is never the main window.
 	classDef("MyGoPanel", "NSPanel", nil, []objc.MethodDef{
 		method("orderWindow:relativeTo:", orderWindowRelativeTo("MyGoPanel")),
-		method("canBecomeKeyWindow", func(self id, _ objc.SEL) bool {
-			w := theBackend.byNSWindow[self]
-			return w == nil || w.opts.Focusable
-		}),
+		method("canBecomeKeyWindow", panelCanBecomeKey),
 		method("canBecomeMainWindow", func(self id, _ objc.SEL) bool { return false }),
 		// NSPanel closes on an Escape its content leaves (cancelOperation:),
 		// past windowShouldClose: MyGo closes it then, as the user closing

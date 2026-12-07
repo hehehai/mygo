@@ -409,6 +409,15 @@ func (h *windowHost) setCursor(c style.CursorShape) {
 
 func (h *windowHost) setTextInput(t platform.TextInputState) { h.conn.Surface.SetTextInput(t) }
 
+// takeKeyboard gives the window the keyboard, after the event being
+// handled, where the surface can (platform.KeyboardTaker: a panel that
+// takes it only for text, on macOS).
+func (h *windowHost) takeKeyboard() {
+	if k, ok := h.conn.Surface.(platform.KeyboardTaker); ok {
+		h.post(k.TakeKeyboard)
+	}
+}
+
 func (h *windowHost) updateAccessibility(t *platform.AccessTree) {
 	h.conn.Surface.UpdateAccessibility(t)
 }

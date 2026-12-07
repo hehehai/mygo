@@ -668,6 +668,11 @@ type host interface {
 	present(s *scene.Scene)
 	setCursor(c style.CursorShape)
 	setTextInput(t platform.TextInputState)
+	// takeKeyboard asks for the keyboard for a text input pressed while
+	// the window may not have it: a panel that takes the keyboard only
+	// for text does not take it by itself
+	// (mygo.WindowOptions.PanelKeyboard, PanelKeyboardForText).
+	takeKeyboard()
 	updateAccessibility(t *platform.AccessTree)
 	post(fn func())
 	clipboard() clipboard
