@@ -451,9 +451,10 @@ func comboLooksOf() *comboLooks {
 func (cb *ComboboxParts) themedOptions(options func() []string) {
 	l := comboLooksOf()
 	cb.Popup(func(panel Element) {
-		panel.baseStyle(l.panel)
+		th := cur().Theme()
+		panel.baseStyle(l.panel, themePopupRadius(th))
 		For(options, func(s string) string { return s }, func(o string) {
-			cb.Item(o).Label(o).baseStyle(l.option).Children(func() {
+			cb.Item(o).Label(o).baseStyle(l.option, themePopupItemRadius(th)).Children(func() {
 				Text(o).Style(style.SingleLine(true))
 			})
 		})

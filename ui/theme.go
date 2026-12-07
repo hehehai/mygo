@@ -76,6 +76,26 @@ type Theme struct {
 	Radius   float32
 	FontSize float32
 	Font     string
+	// DialogRadius rounds the corners of Dialog and AlertDialog panels; 0
+	// keeps the default (12 DIPs).
+	DialogRadius float32
+	// PopupRadius rounds the corners of Popover, PopoverMenu and popup
+	// panels (Select, Combobox, Autocomplete, DatePicker, ColorPicker,
+	// PreviewCard); 0 keeps the default (8 DIPs). When set, items inside
+	// drawn menus and popup lists round concentrically with PopupRadius
+	// minus the panel's padding (at least 4 DIPs).
+	PopupRadius float32
+	// ToastRadius rounds the corners of default toasts; 0 keeps the
+	// default (8 DIPs).
+	ToastRadius float32
+	// TooltipRadius rounds the corners of default tooltips; 0 keeps the
+	// default (5 DIPs).
+	TooltipRadius float32
+	// TitleWeight is the font weight of widget titles (AlertDialog title,
+	// SidebarSection title, Table column headers and header rows, chosen
+	// Tab, Fieldset legend, Calendar month, Toast title); 0 keeps each
+	// widget's own weight.
+	TitleWeight style.Weight
 	// Spacing is the unit of room that Space measures in, to size the
 	// paddings and gaps of an app's own elements in step: 4 by default,
 	// 3 compact, 5 roomy; 0 is 4. The built-in widgets' paddings, gaps
@@ -320,6 +340,69 @@ func (t *Theme) unfollow(f *followedTheme) {
 	if t.FontSize == f.to.FontSize {
 		t.FontSize = f.from.FontSize
 	}
+}
+
+func (t *Theme) dialogRadius() float32 {
+	if t != nil && t.DialogRadius > 0 {
+		return t.DialogRadius
+	}
+	return 12
+}
+
+func (t *Theme) popupRadius() float32 {
+	if t != nil && t.PopupRadius > 0 {
+		return t.PopupRadius
+	}
+	return 8
+}
+
+func (t *Theme) popupItemRadius(pad, fallback float32) float32 {
+	if t != nil && t.PopupRadius > 0 {
+		return max(t.PopupRadius-pad, 4)
+	}
+	return fallback
+}
+
+func (t *Theme) toastRadius() float32 {
+	if t != nil && t.ToastRadius > 0 {
+		return t.ToastRadius
+	}
+	return 8
+}
+
+func (t *Theme) tooltipRadius() float32 {
+	if t != nil && t.TooltipRadius > 0 {
+		return t.TooltipRadius
+	}
+	return 5
+}
+
+func (t *Theme) titleWeight(fallback style.Weight) style.Weight {
+	if t != nil && t.TitleWeight > 0 {
+		return t.TitleWeight
+	}
+	return fallback
+}
+
+func themePopupRadius(t *Theme) style.Attr {
+	if t != nil && t.PopupRadius > 0 {
+		return style.Radius(t.PopupRadius)
+	}
+	return style.Attr{}
+}
+
+func themePopupItemRadius(t *Theme) style.Attr {
+	if t != nil && t.PopupRadius > 0 {
+		return style.Radius(t.popupItemRadius(4, 5))
+	}
+	return style.Attr{}
+}
+
+func themeDialogRadius(t *Theme) style.Attr {
+	if t != nil && t.DialogRadius > 0 {
+		return style.Radius(t.DialogRadius)
+	}
+	return style.Attr{}
 }
 
 // follow returns a copy of the theme following p.

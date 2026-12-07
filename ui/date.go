@@ -139,7 +139,11 @@ func calendarView(c *Context, date *Signal[time.Time], cal *calendar) Element {
 	grid.Children(func() {
 		Row().Style(dateLooks().calendarHead).Children(func() {
 			monthButton(c, v.f, true).OnClick(func() { move(v.monthsAway(-1)) })
-			Text(title).Style(dateLooks().calendarTitle)
+			titleStyle := dateLooks().calendarTitle
+			if w := c.Theme().TitleWeight; w > 0 {
+				titleStyle = style.FontWeight(w)
+			}
+			Text(title).Style(titleStyle)
 			monthButton(c, v.f, false).OnClick(func() { move(v.monthsAway(1)) })
 		})
 		v.weeks(0, func(i int64, day func() int64) Element {

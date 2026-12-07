@@ -249,7 +249,7 @@ func SidebarSection(title string, open *Signal[bool], fn func()) Element {
 		head := c.add(kindBox).baseStyle(sidebarLooksOf().sectionHead).Role(RoleTreeItem).Label(title)
 		e.x(head.id).widget = &sidebarSection{open: open}
 		head.Children(func() {
-			Text(title).Style(style.FontSize(max(c.Theme().FontSize-1, 1)), style.FontWeight(style.Semibold),
+			Text(title).Style(style.FontSize(max(c.Theme().FontSize-1, 1)), style.FontWeight(c.Theme().titleWeight(style.Semibold)),
 				style.TextColor(style.Palette.TextMuted), style.Grow(1), style.SingleLine(true))
 			if open != nil {
 				// Shown while the title is hovered: a group style, which

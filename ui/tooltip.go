@@ -424,10 +424,11 @@ func (t *tipState) show(id nodeID, link int) {
 				return
 			}
 		}
+		th := e.themeOf(id)
 		tip.baseStyle(
-			style.MaxWidth(320), style.Padding(4, 8), style.Radius(5),
+			style.MaxWidth(320), style.Padding(4, 8), style.Radius(th.tooltipRadius()),
 			style.Background(style.Palette.Inverse), style.TextColor(style.Palette.InverseText),
-			style.FontSize(e.themeOf(id).FontSize-1),
+			style.FontSize(th.FontSize-1),
 			style.Shadow(style.BoxShadow{Y: 2, Blur: 8, Color: style.RGBA(0, 0, 0, 0.2)}), t.style,
 		).Role(RoleTooltip)
 		Text(t.text)

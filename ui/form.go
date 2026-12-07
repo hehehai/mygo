@@ -849,7 +849,11 @@ func Fieldset(legend string, fn func()) Element {
 	}
 	el = el.baseStyle(st).Role(RoleGroup).Label(legend)
 	return el.Children(func() {
-		Text(legend).Style(formLooks().fieldsetLegend)
+		legendStyle := formLooks().fieldsetLegend
+		if w := c.Theme().TitleWeight; w > 0 {
+			legendStyle = style.FontWeight(w)
+		}
+		Text(legend).Style(legendStyle)
 		fn()
 	})
 }

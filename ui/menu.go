@@ -922,7 +922,7 @@ func (dm *drawnMenu) build() {
 	if w := dm.maxWidth(); w > 0 {
 		width = style.MaxWidth(w)
 	}
-	panel.baseStyle(menuStyle(), width, dm.m.style).OnKey(dm.key).OnPointerMove(func(float32, float32) { dm.moved() })
+	panel.baseStyle(menuStyle(), themePopupRadius(dm.c.Theme()), width, dm.m.style).OnKey(dm.key).OnPointerMove(func(float32, float32) { dm.moved() })
 	panel.Role(RoleMenu).Focusable()
 	if name := dm.name; name != "" {
 		// A submenu is named by its item.
@@ -1115,7 +1115,7 @@ func (dm *drawnMenu) rowIn(i int, it *MenuItem) nodeID {
 		}
 		return c.add(kindBox).baseStyle(sepStyle).Role(RoleSeparator).id
 	}
-	rowStyle := menuRowStyle()
+	rowStyle := style.Of(menuRowStyle(), themePopupItemRadius(dm.c.Theme()))
 	if dm.m.itemStyled {
 		rowStyle = style.Of(rowStyle, dm.m.itemStyle)
 	}

@@ -227,7 +227,11 @@ func Table[T any, K comparable, V ListValue[T]](items V, key func(T) K, columns 
 			if tb.section != nil && tb.section(r.item) {
 				// A section's header spans the columns, cell making it as
 				// column 0.
-				c.add(kindBox).baseStyle(tableSectionStyle.get()).Children(func() { cell(r.item, 0) })
+				secStyle := tableSectionStyle.get()
+				if w := c.Theme().TitleWeight; w > 0 {
+					secStyle = style.Of(secStyle, style.FontWeight(w))
+				}
+				c.add(kindBox).baseStyle(secStyle).Children(func() { cell(r.item, 0) })
 				return
 			}
 			s := t.newStrip(r.node, false)
@@ -290,7 +294,11 @@ func (tb *TableElement[T, K]) header(c *Context, j int) {
 	h.Children(func() {
 		// The header is named by its title, which needs no node of its own
 		// beside it.
-		Text(col.Title).Style(tableTitleStyle.get()).AccessHidden(true)
+		colTitleStyle := tableTitleStyle.get()
+		if w := c.Theme().TitleWeight; w > 0 {
+			colTitleStyle = style.Of(colTitleStyle, style.FontWeight(w))
+		}
+		Text(col.Title).Style(colTitleStyle).AccessHidden(true)
 		if col.sortable() {
 			tb.sortArrow(c, id)
 		}

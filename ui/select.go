@@ -64,7 +64,7 @@ func Select[V ListValue[string]](selected *Signal[string], options V) Element {
 		dropArrow(c)
 	})
 	sel.Popup(func(panel Element) {
-		panel.baseStyle(menuStyle(), style.MinWidth(e.n(id).w))
+		panel.baseStyle(menuStyle(), themePopupRadius(c.Theme()), style.MinWidth(e.n(id).w))
 		for _, o := range readList[string](options) {
 			sel.Item(o).Label(o).baseStyle(optionStyle()).Children(func() {
 				Text(func() string {
@@ -146,7 +146,7 @@ func MultiSelect[V ListValue[string]](selected *Signal[[]string], options V) *Mu
 		dropArrow(c)
 	})
 	sel.Popup(func(panel Element) {
-		panel.baseStyle(menuStyle(), style.MinWidth(e.n(id).w))
+		panel.baseStyle(menuStyle(), themePopupRadius(c.Theme()), style.MinWidth(e.n(id).w))
 		for _, o := range readList[string](options) {
 			sel.Item(o).Label(o).baseStyle(optionStyle()).Children(func() {
 				Text(func() string {
@@ -166,7 +166,7 @@ func MultiSelect[V ListValue[string]](selected *Signal[[]string], options V) *Mu
 // highlighted while it has the focus.
 func optionStyle() style.Attr {
 	hi := menuHiStyle()
-	return style.Of(menuRowStyle(), style.Focused(hi))
+	return style.Of(menuRowStyle(), themePopupItemRadius(cur().Theme()), style.Focused(hi))
 }
 
 // Combobox returns a field choosing selected among options, as typing

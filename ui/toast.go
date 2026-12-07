@@ -243,11 +243,12 @@ func (ts *toaster) row(t *toastEntry) {
 	if t.Type == "error" {
 		errorLook = style.Of(style.Background(style.Palette.Danger), style.TextColor(style.Palette.AccentText))
 	}
-	Row().Style(style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(12), style.Padding(8, 14), style.Radius(8), style.MaxWidth(480),
+	th := cur().Theme()
+	Row().Style(style.Direction(style.Horizontal), style.Align(style.Center), style.Gap(12), style.Padding(8, 14), style.Radius(th.toastRadius()), style.MaxWidth(480),
 		style.Background(style.Palette.Inverse), style.TextColor(style.Palette.InverseText),
 		style.Shadow(style.BoxShadow{Y: 4, Blur: 16, Color: style.RGBA(0, 0, 0, 0.2)}), errorLook).Role(RoleStatus).Label(t.Title).Children(func() {
 		Column().Style(style.Grow(1), style.Gap(2)).Children(func() {
-			Text(t.Title).Style(style.FontWeight(style.Medium))
+			Text(t.Title).Style(style.FontWeight(th.titleWeight(style.Medium)))
 			if t.Description != "" {
 				Text(t.Description).Style(style.Opacity(0.75))
 			}
