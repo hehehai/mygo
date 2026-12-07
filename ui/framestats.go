@@ -7,6 +7,7 @@ import (
 	"runtime/metrics"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo/internal/pacing"
@@ -20,11 +21,24 @@ import (
 // and the engine logs once a second how many frames came: the rate a scene
 // draws at, which the display's no longer hides.
 
-// frameStatsThreshold is how long a frame takes before it is logged, from
-// MYGO_FRAME_STATS: 1 (or true, on) logs those over 8 ms, another number
-// those over that many milliseconds, and all every frame. frameStatsOn
-// tells whether it is set.
-var frameStatsThreshold, frameStatsOn = frameStatsSetting(os.Getenv("MYGO_FRAME_STATS"))
+// frameStatsCache reads MYGO_FRAME_STATS once on the first runtime created,
+// after a phone's host has copied its environment into Go's: 1 (or true, on)
+// logs frames over 8 ms, another number those over that many milliseconds,
+// and all every frame.
+type frameStatsCache struct {
+	once      sync.Once
+	threshold time.Duration
+	on        bool
+}
+
+func (c *frameStatsCache) get() (time.Duration, bool) {
+	c.once.Do(func() {
+		c.threshold, c.on = frameStatsSetting(os.Getenv("MYGO_FRAME_STATS"))
+	})
+	return c.threshold, c.on
+}
+
+var frameStatsEnv frameStatsCache
 
 // frameLog writes the log of a frame; tests replace it.
 var frameLog = log.Print

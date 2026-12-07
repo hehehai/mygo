@@ -6,6 +6,7 @@ import (
 	"log"
 	"os"
 	"slices"
+	"sync"
 	"time"
 
 	"github.com/egoist/mygo/i18n"
@@ -1027,7 +1028,10 @@ func (h *windowHost) setMaximizeButton(r Rect) {
 // placeMaximizeButton is sendMaximizeButton once a view marked a maximize
 // button (MaximizeButton): apps that mark none don't link the backends'
 // side of it.
-var placeMaximizeButton func(h *windowHost, r Rect)
+var (
+	placeMaximizeButton func(h *windowHost, r Rect)
+	linkMaximizeButton  sync.Once
+)
 
 func sendMaximizeButton(h *windowHost, r Rect) {
 	if s, ok := h.conn.Surface.(platform.MaximizeButtonSurface); ok {

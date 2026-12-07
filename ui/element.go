@@ -2191,8 +2191,8 @@ func (e *node) WindowDoubleClicked() bool {
 // it is clicked (mygo.Window.Maximize). The first such element of a frame
 // counts; elsewhere it does nothing.
 func (e *node) MaximizeButton() *node {
+	linkMaximizeButton.Do(func() { placeMaximizeButton = sendMaximizeButton })
 	e.maximizeButton = true
-	placeMaximizeButton = sendMaximizeButton
 	return e
 }
 

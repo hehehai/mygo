@@ -4,6 +4,7 @@ import (
 	"cmp"
 	"math"
 	"slices"
+	"sync"
 )
 
 // ZIndex orders the element's painting among its siblings, as CSS's
@@ -49,7 +50,7 @@ import (
 func (e *node) ZIndex(z int) *node {
 	e.zIndex = int32(max(math.MinInt32, min(z, math.MaxInt32)))
 	if z != 0 {
-		zPaint, zCommit = (*Painter).paintByZ, (*engine).commitByZ
+		linkZIndex.Do(func() { zPaint, zCommit = (*Painter).paintByZ, (*engine).commitByZ })
 		if e.parent != nil {
 			e.parent.zOrder = true
 		}
@@ -61,8 +62,9 @@ func (e *node) ZIndex(z int) *node {
 // zOrder: ZIndex sets them, so that apps that never call it do not link
 // what orders children (paintByZ, commitByZ).
 var (
-	zPaint  func(p *Painter, e *node)
-	zCommit func(rt *engine, e *node, clip Rect, invisible bool)
+	zPaint     func(p *Painter, e *node)
+	zCommit    func(rt *engine, e *node, clip Rect, invisible bool)
+	linkZIndex sync.Once
 )
 
 // zScratch holds what ordering children by their z-index works in, kept

@@ -3,6 +3,7 @@ package ui
 import (
 	"math"
 	"slices"
+	"sync"
 
 	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/internal/text"
@@ -14,15 +15,16 @@ import (
 // matches.start takes it over). ContentTransition links them, so that
 // apps without a Morph link none of it.
 var (
-	morphText func(p *Painter, e *node, r *contentRec, x, y float32, ts textStyle, sp spanPaint, k float32, changing bool) bool
-	snapMorph func(src *contentRec, bx, by, x, y float32, color Color, dst *contentRec)
+	morphText     func(p *Painter, e *node, r *contentRec, x, y float32, ts textStyle, sp spanPaint, k float32, changing bool) bool
+	snapMorph     func(src *contentRec, bx, by, x, y float32, color Color, dst *contentRec)
+	linkMorphOnce sync.Once
 )
 
 func linkMorph() {
-	if morphText == nil {
+	linkMorphOnce.Do(func() {
 		morphText = (*Painter).morphContent
 		snapMorph = snapMorphFrom
-	}
+	})
 }
 
 // morphContent morphs the text of e, as morphText does.
@@ -435,7 +437,7 @@ func (p *Painter) morph(e *node, r *contentRec, x, y float32, ts textStyle, span
 		}
 		p.s.Glyphs = append(p.s.Glyphs, sg)
 	}
-	if shadowGlyph != nil && ts.shadow.color.A > 0 {
+	if ts.shadow.color.A > 0 && shadowGlyph != nil {
 		shadow = true
 		start := int32(len(p.s.Glyphs))
 		pr.each(r, e.x, e.y, x, y, tx, ty, color, sp, k, show)
@@ -444,7 +446,7 @@ func (p *Painter) morph(e *node, r *contentRec, x, y float32, ts textStyle, span
 		}
 		shadow = false
 	}
-	if strokeGlyph != nil && ts.strokeWidth > 0 && ts.strokeColor.A > 0 {
+	if ts.strokeWidth > 0 && ts.strokeColor.A > 0 && strokeGlyph != nil {
 		stroke = ts.strokeWidth
 		start := int32(len(p.s.Glyphs))
 		pr.each(r, e.x, e.y, x, y, tx, ty, color, sp, k, show)

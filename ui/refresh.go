@@ -1,10 +1,14 @@
 package ui
 
 import (
-	"github.com/egoist/mygo/internal/scene"
 	"math"
+	"sync"
 	"time"
+
+	"github.com/egoist/mygo/internal/scene"
 )
+
+var linkRefreshOnce sync.Once
 
 // refreshPull is how far a finger pulls content past its top, as it shows,
 // to refresh, in DIPs; refreshing, the content rests that far down on iOS.
@@ -40,9 +44,9 @@ func (e *node) PullToRefresh(s *RefreshState) bool {
 		return false
 	}
 	st, rt := e.st, e.c.rt
+	linkRefreshOnce.Do(func() { refreshPainter = (*Painter).paintRefresh })
 	st.refresh = s
 	st.fingersFrame = rt.frame
-	refreshPainter = (*Painter).paintRefresh
 	if s.was != s.Refreshing {
 		s.was = s.Refreshing
 		if !st.refreshFired {

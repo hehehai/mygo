@@ -338,7 +338,7 @@ func (p *Painter) element(e *node) {
 	// flat when that shows the same, which painting tells (checkFlat).
 	var flat groupMark
 	grouped := false
-	if paintGroup != nil && e.first != nil && !e.effecting && e.fade() < 1 {
+	if e.first != nil && !e.effecting && e.fade() < 1 && paintGroup != nil {
 		if p.opacity*e.fade() <= 0.001 {
 			// Faded out, as an Exit or a pose's Fade ends: nothing shows,
 			// and its layer drawn at an opacity of 0 would show whole, as
@@ -499,7 +499,7 @@ func (p *Painter) element(e *node) {
 	}
 	if e.scrolls() && own {
 		p.scrollbars(e)
-		if refreshPainter != nil {
+		if e.st.refresh != nil && refreshPainter != nil {
 			refreshPainter(p, e)
 		}
 	}
@@ -1009,14 +1009,14 @@ func (p *Painter) textForeground(l *text.Layout, x, y float32, color Color, ts t
 	// Inline transforms do not change while the text paints; look for them once.
 	moves := p.inlineTransforms()
 	clips := !p.transform.Set && !moves
-	if paintShadows != nil && (ts.shadow.color.A > 0 || sp != nil && sp.shadows()) {
+	if (ts.shadow.color.A > 0 || sp != nil && sp.shadows()) && paintShadows != nil {
 		var spans spanPaint
 		if sp != nil {
 			spans = *sp
 		}
 		paintShadows(p, l, x, y, color, ts, spans, moves, clips)
 	}
-	if paintStrokes != nil && (ts.strokeWidth > 0 && ts.strokeColor.A > 0 || sp != nil && sp.strokes()) {
+	if (ts.strokeWidth > 0 && ts.strokeColor.A > 0 || sp != nil && sp.strokes()) && paintStrokes != nil {
 		// The spans by value, as a call through a variable would move a
 		// pointer to the caller's to the heap.
 		var spans spanPaint
@@ -1095,14 +1095,15 @@ func (p *Painter) textForeground(l *text.Layout, x, y float32, color Color, ts t
 // StrokeGlyph, once TextStroke is called, so that apps that never stroke
 // text do not link them.
 var (
-	paintStrokes func(p *Painter, l *text.Layout, x, y float32, color Color, ts textStyle, sp spanPaint, moves, clips bool)
-	strokeGlyph  func(s *text.System, f *text.Font, id uint32, scale, x float32, shade text.Shade, opaque bool, width float32) text.GlyphImage
+	paintStrokes    func(p *Painter, l *text.Layout, x, y float32, color Color, ts textStyle, sp spanPaint, moves, clips bool)
+	strokeGlyph     func(s *text.System, f *text.Font, id uint32, scale, x float32, shade text.Shade, opaque bool, width float32) text.GlyphImage
+	linkStrokesOnce sync.Once
 )
 
 func linkStrokes() {
-	if paintStrokes == nil {
+	linkStrokesOnce.Do(func() {
 		paintStrokes, strokeGlyph = (*Painter).textStrokes, (*text.System).StrokeGlyph
-	}
+	})
 }
 
 // textStrokes paints the strokes of the glyphs of l, laid out from (x, y),
@@ -1165,14 +1166,15 @@ func (p *Painter) textStrokes(l *text.Layout, x, y float32, color Color, ts text
 // ShadowGlyph, once a TextShadow is made (NewTextShadow), so that apps
 // whose text casts none do not link them.
 var (
-	paintShadows func(p *Painter, l *text.Layout, x, y float32, color Color, ts textStyle, sp spanPaint, moves, clips bool)
-	shadowGlyph  func(s *text.System, f *text.Font, id uint32, scale, x float32, shade text.Shade, opaque bool, sigma float32) text.GlyphImage
+	paintShadows        func(p *Painter, l *text.Layout, x, y float32, color Color, ts textStyle, sp spanPaint, moves, clips bool)
+	shadowGlyph         func(s *text.System, f *text.Font, id uint32, scale, x float32, shade text.Shade, opaque bool, sigma float32) text.GlyphImage
+	linkTextShadowsOnce sync.Once
 )
 
 func linkTextShadows() {
-	if paintShadows == nil {
+	linkTextShadowsOnce.Do(func() {
 		paintShadows, shadowGlyph = (*Painter).textShadows, (*text.System).ShadowGlyph
-	}
+	})
 }
 
 // textShadows paints the shadows the glyphs of l, laid out from (x, y),
