@@ -251,3 +251,34 @@ func overlap(a, b platform.Rect) (int, int) {
 	return max(0, min(a.X+a.Width, b.X+b.Width)-max(a.X, b.X)),
 		max(0, min(a.Y+a.Height, b.Y+b.Height)-max(a.Y, b.Y))
 }
+
+func TestBoundsToDIPPreservesLogicalSizeAcrossRuntimeDPIChange(t *testing.T) {
+	// A 760x340 DIP panel created at 150% DPI (144) has pixel size 1140x510.
+	// When the display switches at runtime to 100% DPI (96) and SetPosition
+	// reads Bounds() before WM_DPICHANGED resizes the HWND, boundsToDIP must
+	// still report 760x340 DIP so SetBounds shrinks the HWND to 760x340 px.
+	space100 := newDIPSpace([]screenDisplay{{
+		bounds: platform.Rect{X: 0, Y: 0, Width: 1439, Height: 931},
+		work:   platform.Rect{X: 0, Y: 0, Width: 1439, Height: 883},
+		dpi:    96,
+	}}, 96)
+	got := space100.boundsToDIP(platform.Rect{X: 149, Y: 0, Width: 1140, Height: 510}, 144)
+	if got.Width != 760 || got.Height != 340 {
+		t.Fatalf("150%%->100%% boundsToDIP = %+v, want 760x340 DIP", got)
+	}
+	// Switching back from 100% (760x340 px, lastDPI=96) to 150% (144) keeps
+	// 760x340 DIP so SetBounds expands the HWND back to 1140x510 px.
+	space150 := newDIPSpace([]screenDisplay{{
+		bounds: platform.Rect{X: 0, Y: 0, Width: 1439, Height: 931},
+		work:   platform.Rect{X: 0, Y: 0, Width: 1439, Height: 883},
+		dpi:    144,
+	}}, 96)
+	got2 := space150.boundsToDIP(platform.Rect{X: 339, Y: 0, Width: 760, Height: 340}, 96)
+	if got2.Width != 760 || got2.Height != 340 {
+		t.Fatalf("100%%->150%% boundsToDIP = %+v, want 760x340 DIP", got2)
+	}
+	px, _ := space150.rectToPixels(platform.Rect{X: 100, Y: 0, Width: got2.Width, Height: got2.Height})
+	if px.Width != 1140 || px.Height != 510 {
+		t.Fatalf("rectToPixels at 150%% = %+v, want 1140x510 px", px)
+	}
+}

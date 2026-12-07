@@ -467,3 +467,78 @@ func TestPointerWatchRefresh(t *testing.T) {
 		t.Fatalf("refresh with no watchers = %+v", n)
 	}
 }
+
+func TestPointerWatchFastDragFromIdleRest(t *testing.T) {
+	// Reproduces a fast drag starting while the watcher is in idle slow-poll
+	// cadence (80 ms): pressing the primary button and sweeping straight to
+	// the top edge within a single tick, then holding still waiting for the
+	// drop zone. Dragging must become true immediately on that tick rather
+	// than anchoring pressOrigin at the top edge and getting stuck false.
+	env := newTestPointerEnv(platform.Point{X: 500, Y: 400}, nil)
+	var got []pointerReport
+	stop := env.core.watch(func(p platform.Point, dragging bool) {
+		got = append(got, pointerReport{p: p, dragging: dragging})
+	})
+	defer stop()
+
+	// Enter idle slow-poll cadence.
+	for i := 0; i < pointerPollRest; i++ {
+		env.core.tick()
+	}
+	if env.core.intervalMs != pointerPollSlowMs {
+		t.Fatalf("intervalMs = %d, want %d", env.core.intervalMs, pointerPollSlowMs)
+	}
+
+	// Single tick observes both button press and sweep to the top edge, then
+	// pointer stays stationary while waiting for the drop panel.
+	env.sample.primaryDown = true
+	env.sample.phys = platform.Point{X: 500, Y: 10}
+	env.core.tick()
+	env.core.tick() // stationary while holding
+
+	want := []pointerReport{
+		{p: platform.Point{X: 500, Y: 10}, dragging: true},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("fast drag from rest reports = %+v, want %+v", got, want)
+	}
+	if env.core.intervalMs != pointerPollFastMs {
+		t.Fatalf("intervalMs during fast drag = %d, want %d", env.core.intervalMs, pointerPollFastMs)
+	}
+
+	// Releasing button while still stationary reports Dragging: false.
+	env.sample.primaryDown = false
+	env.core.tick()
+	want = append(want, pointerReport{p: platform.Point{X: 500, Y: 10}, dragging: false})
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("after release reports = %+v, want %+v", got, want)
+	}
+}
+
+func TestPointerWatchFastMoveThenClickDoesNotMisfireDrag(t *testing.T) {
+	// While already moving (not at rest), moving quickly onto a button inside
+	// an open shelf and pressing in the same 30 ms tick must NOT report
+	// Dragging: true on the initial press.
+	env := newTestPointerEnv(platform.Point{X: 300, Y: 100}, nil)
+	var got []pointerReport
+	stop := env.core.watch(func(p platform.Point, dragging bool) {
+		got = append(got, pointerReport{p: p, dragging: dragging})
+	})
+	defer stop()
+
+	// Active movement tick (wasStill == false on next tick).
+	env.sample.phys = platform.Point{X: 350, Y: 100}
+	env.core.tick()
+	// Continue moving and press primary button on the same tick.
+	env.sample.phys = platform.Point{X: 410, Y: 100}
+	env.sample.primaryDown = true
+	env.core.tick()
+
+	want := []pointerReport{
+		{p: platform.Point{X: 350, Y: 100}, dragging: false},
+		{p: platform.Point{X: 410, Y: 100}, dragging: false},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("fast move+click reports = %+v, want %+v", got, want)
+	}
+}

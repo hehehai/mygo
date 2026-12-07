@@ -127,6 +127,22 @@ func (s dipSpace) rectToDIP(r platform.Rect) platform.Rect {
 	return s.toDIPOn(s.pixelDisplay(r), r)
 }
 
+// boundsToDIP converts a window's outer pixel rectangle to DIPs. When a
+// display's DPI changed before the window's pixel size was rescaled (for
+// example SetPosition called from OnDisplaysChanged before WM_DPICHANGED),
+// lastDPI still holds the scale that px.Width and px.Height were sized for;
+// scaling width and height with lastDPI preserves the window's logical DIP
+// size instead of locking stale pixel dimensions into the new DPI.
+func (s dipSpace) boundsToDIP(px platform.Rect, lastDPI int) platform.Rect {
+	i := s.pixelDisplay(px)
+	r := s.toDIPOn(i, px)
+	if lastDPI > 0 && lastDPI != s.dpiOf(i) {
+		r.Width = scaled(px.Width, 96, lastDPI)
+		r.Height = scaled(px.Height, 96, lastDPI)
+	}
+	return r
+}
+
 // rectToPixels converts a rectangle in DIPs, such as a window's bounds, to
 // the screen's pixels, and returns the display whose scale it took: the
 // one it is the most on in DIPs, whose rectangle in pixels is the most on

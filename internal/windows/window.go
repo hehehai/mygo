@@ -101,6 +101,11 @@ type window struct {
 	// placing is the rectangle, in pixels, that place is moving the window
 	// to, already in the DPI of its display: WM_DPICHANGED keeps it.
 	placing *rect
+	// lastDPI is the DPI the window's outer pixel size was last scaled for,
+	// so Bounds() preserves the logical DIP size if a display's DPI changes
+	// before WM_DPICHANGED resizes the HWND, and WM_DPICHANGED does not
+	// double-scale a window already placed at the new DPI.
+	lastDPI int
 	// surface shows the content MyGo draws, in place of the webview.
 	surface *surface
 	// webViews are the web views under the surface (webview_embed.go), and
@@ -453,6 +458,7 @@ func (w *window) placeInitially() {
 	o := w.opts
 	if r := o.StateBounds; r != nil {
 		w.place(rect{int32(r.X), int32(r.Y), int32(r.X + r.Width), int32(r.Y + r.Height)}, swpFrameChanged)
+		w.lastDPI = dpiOf(w.hwnd)
 		return
 	}
 	var p platform.Rect // the window's, or its content's, in pixels
@@ -478,6 +484,7 @@ func (w *window) placeInitially() {
 		y = work.Top + (work.Bottom-work.Top-height)/2
 	}
 	w.place(rect{x, y, x + width, y + height}, swpFrameChanged)
+	w.lastDPI = dpi
 	if o.UseContentSize && !w.captionless() {
 		w.fitContent(width, height, int32(p.Width), int32(p.Height), false, 0, 0)
 	}
@@ -813,13 +820,19 @@ func (w *window) message(m uint32, wp, lp uintptr) (uintptr, bool) {
 			return 1, true // TRUE: processed
 		}
 	case wmDpiChanged:
+		newDPI := int(loword(wp))
 		r := (*rect)(native(lp))
 		if w.placing != nil {
 			r = w.placing
+		} else if newDPI > 0 && w.lastDPI == newDPI {
+			return 0, true
 		}
 		procSetWindowPos.Call(w.hwnd, 0, uintptr(r.Left), uintptr(r.Top), uintptr(r.Right-r.Left), uintptr(r.Bottom-r.Top), swpNoZOrder|swpNoActivate)
 		if badgeApply != nil && w.b.badge != "" {
 			badgeApply(w) // drawn at the new DPI
+		}
+		if newDPI > 0 {
+			w.lastDPI = newDPI
 		}
 		return 0, true
 	case wmNCCalcSize:
@@ -1245,8 +1258,10 @@ func utf16Decode(b []uint16) []rune {
 // the scale of the display r is on.
 func (w *window) SetBounds(r platform.Rect) {
 	w.showMaximized = false // given bounds, it is no longer to show maximized
-	p, _ := screenSpace().rectToPixels(r)
+	s := screenSpace()
+	p, i := s.rectToPixels(r)
 	w.place(rect{int32(p.X), int32(p.Y), int32(p.X + p.Width), int32(p.Y + p.Height)}, 0)
+	w.lastDPI = s.dpiOf(i)
 }
 
 // Bounds returns the window's rectangle in the screen's DIPs, at the
@@ -1254,7 +1269,7 @@ func (w *window) SetBounds(r platform.Rect) {
 func (w *window) Bounds() platform.Rect {
 	var r rect
 	procGetWindowRect.Call(w.hwnd, uintptr(unsafe.Pointer(&r)))
-	return screenSpace().rectToDIP(pixelRect(r))
+	return screenSpace().boundsToDIP(pixelRect(r), w.lastDPI)
 }
 
 // SetContentBounds moves the window so that its client area is r, in the
@@ -1271,6 +1286,7 @@ func (w *window) SetContentBounds(r platform.Rect) {
 	}
 	w.addFrame(&outer, menu, dpi)
 	w.place(outer, 0)
+	w.lastDPI = dpi
 	if !w.captionless() {
 		w.fitContent(outer.Right-outer.Left, outer.Bottom-outer.Top, int32(p.Width), int32(p.Height), true, int32(p.X), int32(p.Y))
 	}
