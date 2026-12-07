@@ -13,6 +13,7 @@ import (
 	"testing"
 	"time"
 
+	"github.com/egoist/mygo/style"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -95,22 +96,28 @@ func TestFFmpegArgsOfOptions(t *testing.T) {
 // well: peaks of the bitrate after seconds of almost none.
 func noise(w, h, frames int) Composition {
 	return Composition{
-		Width: w, Height: h, FPS: 30, Frames: frames, Background: ui.RGB(128, 128, 128),
-		View: func(c *ui.Context, f Frame) {
-			if f.Index/30%2 == 0 {
-				return
-			}
-			ui.Box(c).Fill().Draw(func(p *ui.Painter, r ui.Rect) {
+		Width: w, Height: h, FPS: 30, Frames: frames, Background: style.RGB(128, 128, 128),
+		View: func(f Frame) {
+			var idx int
+			var box ui.Element
+			box = ui.Box().Style(style.Width(style.Fill), style.Height(style.Fill)).Draw(func(p *ui.Painter, r ui.Rect) {
+				if idx/30%2 == 0 {
+					return
+				}
 				const cell = 20
-				x := uint32(f.Index) * 2654435761
+				x := uint32(idx) * 2654435761
 				for y := float32(0); y < r.H; y += cell {
 					for xx := float32(0); xx < r.W; xx += cell {
 						x ^= x << 13
 						x ^= x >> 17
 						x ^= x << 5
-						p.Fill(ui.Rect{X: r.X + xx, Y: r.Y + y, W: cell, H: cell}, ui.RGB(uint8(x), uint8(x>>8), uint8(x>>16)), 0)
+						p.Fill(ui.Rect{X: r.X + xx, Y: r.Y + y, W: cell, H: cell}, style.RGB(uint8(x), uint8(x>>8), uint8(x>>16)), 0)
 					}
 				}
+			})
+			ui.Effect(func() {
+				idx = f.Index()
+				box.Repaint()
 			})
 		},
 	}
@@ -316,7 +323,7 @@ func TestFFmpegConvertsWithBT709(t *testing.T) {
 	if err != nil {
 		t.Skip("no ffmpeg")
 	}
-	comp := Composition{Width: 64, Height: 64, Frames: 3, Background: ui.RGB(255, 0, 0), View: func(*ui.Context, Frame) {}}
+	comp := Composition{Width: 64, Height: 64, Frames: 3, Background: style.RGB(255, 0, 0), View: func(Frame) {}}
 	for _, name := range []string{"red.mp4", "red.mov"} {
 		path := filepath.Join(t.TempDir(), name)
 		if err := Video(context.Background(), comp, path, Options{Encoder: FFmpeg, Renderer: CPU, Silent: true, Colorimetry: SRGB}); err != nil {

@@ -612,8 +612,8 @@ func TestVideo(t *testing.T) {
 	}
 }
 
-// TestVideoSilent: Silent builds each frame once, for drawing it, not
-// once more before to hear its sound, and the video has no sound track.
+// TestVideoSilent: Silent builds the view once, for drawing it, not once
+// more before to hear its sound, and the video has no sound track.
 func TestVideoSilent(t *testing.T) {
 	dir := t.TempDir()
 	const frames = 20
@@ -621,9 +621,9 @@ func TestVideoSilent(t *testing.T) {
 		comp := beeping(160, 90, frames, tone(440, sampleRate))
 		built := 0
 		view := comp.View
-		comp.View = func(c *ui.Context, f Frame) {
+		comp.View = func(f Frame) {
 			built++
-			view(c, f)
+			view(f)
 		}
 		o := Options{Renderer: CPU, Silent: silent}
 		path := filepath.Join(dir, fmt.Sprintf("silent-%v.mp4", silent))
@@ -639,12 +639,12 @@ func TestVideoSilent(t *testing.T) {
 		if err != nil {
 			t.Fatal(err)
 		}
-		want, sound := 2*frames, true
+		want, sound := 2, true
 		if silent {
-			want, sound = frames, false
+			want, sound = 1, false
 		}
 		if built != want {
-			t.Errorf("silent %v: %d frames built, want %d", silent, built, want)
+			t.Errorf("silent %v: view built %d times, want %d", silent, built, want)
 		}
 		tracks := mp4Tracks(t, path)
 		if tracks["vide"] != frames || (tracks["soun"] != 0) != sound {
