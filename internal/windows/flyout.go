@@ -78,6 +78,7 @@ func (w *window) PlaceFlyout(f platform.Flyout, size platform.Size) {
 			dpi = monitorDPI(mon)
 			r := platform.Centered(platform.Size{Width: int(toPx(size.Width, dpi)), Height: int(toPx(size.Height, dpi))}, rectOf(monitorWorkArea(mon)))
 			procSetWindowPos.Call(w.hwnd, 0, uintptr(r.X), uintptr(r.Y), uintptr(r.Width), uintptr(r.Height), swpNoZOrder|swpNoActivate)
+			w.lastDPI = dpi
 			return
 		}
 		mon, _, _ := procMonitorFromRect.Call(uintptr(unsafe.Pointer(&a)), monitorDefaultToNearest)
@@ -100,6 +101,7 @@ func (w *window) PlaceFlyout(f platform.Flyout, size platform.Size) {
 	mon, _, _ := procMonitorFromRect.Call(uintptr(unsafe.Pointer(&search)), monitorDefaultToNearest)
 	r, _, _ := px.Place(px.Anchor, platform.Size{Width: int(toPx(size.Width, dpi)), Height: int(toPx(size.Height, dpi))}, rectOf(monitorWorkArea(mon)))
 	procSetWindowPos.Call(w.hwnd, 0, uintptr(r.X), uintptr(r.Y), uintptr(r.Width), uintptr(r.Height), swpNoZOrder|swpNoActivate)
+	w.lastDPI = dpi
 }
 
 // rectOf returns r as a platform rectangle.
