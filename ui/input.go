@@ -1065,6 +1065,13 @@ func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 			e.liftFocus.from, e.liftFocus.fromGen = e.focused, e.n(e.focused).gen
 		} else {
 			e.setFocus(focus, false)
+			if focus != 0 && e.n(focus).flags&flagTextInput != 0 {
+				// A text input pressed: the window asks for the keyboard,
+				// which a panel that takes it only for text does not take
+				// by itself (the host does nothing where the window has
+				// it, or takes it anyway).
+				e.host.takeKeyboard()
+			}
 		}
 	}
 	if target == 0 {

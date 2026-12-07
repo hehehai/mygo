@@ -61,6 +61,9 @@ type testHost struct {
 	told []string
 	// alerts are the texts the access trees read out at once.
 	alerts []string
+	// keyboardTakes counts presses of text inputs that asked the window
+	// for the keyboard (takeKeyboard).
+	keyboardTakes int
 	// posted is what Context.Post sent, from any goroutine, under mu.
 	mu     sync.Mutex
 	posted []func()
@@ -111,6 +114,7 @@ func (h *testHost) setTextInput(t platform.TextInputState) {
 	h.inputCalls++
 	h.input = t
 }
+func (h *testHost) takeKeyboard() { h.keyboardTakes++ }
 func (h *testHost) heard(said []string) { h.told = append(h.told, said...) }
 func (h *testHost) updateAccessibility(t *platform.AccessTree) {
 	h.access, h.told = t, append(h.told, t.Announcements...)
