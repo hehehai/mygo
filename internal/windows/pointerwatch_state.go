@@ -13,7 +13,9 @@ const (
 	pointerPollFastMs = 30
 	// pointerPollSlowMs is the timer interval once the pointer has rested
 	// with the primary button up for pointerPollRest consecutive ticks.
-	pointerPollSlowMs = 250
+	// 80 ms (~12.5 Hz) keeps idle CPU negligible while preventing noticeable
+	// hover wake lag or missed fast drags starting from rest.
+	pointerPollSlowMs = 80
 	// pointerPollRest is the number of stationary ticks before slowing the
 	// timer down from pointerPollFastMs to pointerPollSlowMs (~0.5 s).
 	pointerPollRest = 15
@@ -212,6 +214,7 @@ func (c *pointerWatchCore) tick() {
 	}
 
 	dip := c.toDIP(s.phys)
+	wasStill := c.still > 0
 	c.still = 0
 	if c.intervalMs != pointerPollFastMs {
 		c.setPolling(pointerPollFastMs)
@@ -237,8 +240,20 @@ func (c *pointerWatchCore) tick() {
 	if s.primaryDown {
 		if !c.pressed {
 			c.pressed = true
-			c.pressOrigin = dip
-		} else if !c.dragging && dragExceeded(c.pressOrigin, dip) {
+			// When the pointer was at rest before this tick (including during
+			// slow-poll idle cadence), a press + drag to a distant target can
+			// complete inside a single polling interval. Anchor pressOrigin at
+			// prevDIP so crossing the threshold in one tick immediately marks
+			// Dragging: true instead of getting stuck false at rest. During
+			// active motion (wasStill == false), anchor at dip so fast
+			// move-and-click actions inside an open panel do not misfire drag.
+			if wasStill {
+				c.pressOrigin = prevDIP
+			} else {
+				c.pressOrigin = dip
+			}
+		}
+		if !c.dragging && dragExceeded(c.pressOrigin, dip) {
 			c.dragging = true
 		}
 	} else {
