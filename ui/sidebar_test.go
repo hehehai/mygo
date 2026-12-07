@@ -190,3 +190,49 @@ func TestSidebarLeavesShortcuts(t *testing.T) {
 		t.Fatalf("h: shortcut ran %d times, chose %q; want 1 and %q", hits, place.Peek(), "h")
 	}
 }
+
+// TestSidebarEntry: SidebarEntry puts an item in the sidebar's key order
+// without building it, so Up, Down, Home, End and typing choose it as an
+// item built, while outside a Sidebar it does nothing.
+func TestSidebarEntry(t *testing.T) {
+	selected := NewSignal("inbox")
+	tt := NewTester(func() {
+		SidebarEntry("outside", "Outside") // no-op outside a Sidebar
+		Sidebar(selected, func() {
+			SidebarItem("inbox", nil, "Inbox")
+			SidebarEntry("archive", "Archive")
+			SidebarEntry("zebra", "Zebra")
+			SidebarItem("trash", nil, "Trash")
+		}).Style(style.Width(200), style.Height(style.Fill))
+	}, 400, 300)
+	if err := tt.Click("Inbox"); err != nil {
+		t.Fatal(err)
+	}
+	// Down steps into the unbuilt entry.
+	tt.Key(0, KeyDown)
+	if got := selected.Peek(); got != "archive" {
+		t.Fatalf("after Down: selected = %q, want archive", got)
+	}
+	// End jumps to the last built item; Up steps back into Zebra.
+	tt.Key(0, KeyEnd)
+	if got := selected.Peek(); got != "trash" {
+		t.Fatalf("after End: selected = %q, want trash", got)
+	}
+	tt.Key(0, KeyUp)
+	if got := selected.Peek(); got != "zebra" {
+		t.Fatalf("after Up: selected = %q, want zebra", got)
+	}
+	// Home jumps back to Inbox; typing 'z' finds the unbuilt Zebra entry.
+	tt.Key(0, KeyHome)
+	if got := selected.Peek(); got != "inbox" {
+		t.Fatalf("after Home: selected = %q, want inbox", got)
+	}
+	tt.Key(0, KeyZ)
+	if got := selected.Peek(); got != "zebra" {
+		t.Fatalf("after typing z: selected = %q, want zebra", got)
+	}
+	// Unbuilt entries do not appear as accessible rows.
+	if tt.find("Archive") != 0 || tt.find("Zebra") != 0 {
+		t.Errorf("unbuilt SidebarEntry appeared in the accessibility tree")
+	}
+}

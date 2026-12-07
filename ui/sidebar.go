@@ -67,6 +67,7 @@ type sidebarItem struct {
 	id, label string
 	level     int
 	sb        *sidebarState
+	entry     bool
 }
 
 // accessFocus chooses the item, assistive technology focusing it, as the
@@ -331,6 +332,24 @@ func SidebarItem(id string, icon *SVG, label string) Element {
 		Text(label).Style(style.Grow(1), style.SingleLine(true))
 	})
 	return el
+}
+
+// SidebarEntry adds an item choosing id, named label, to the Sidebar's
+// order without building it: Up, Down, Home, End and typing choose it as
+// an item built. For a long section of a sidebar whose view builds only
+// the rows in view (leaving room for the others), so that the keys still
+// cross the gap and find items out of view; the app builds the item
+// chosen. Outside a Sidebar it does nothing.
+func SidebarEntry(id, label string) {
+	c := cur()
+	e := c.e
+	if sb, _ := widgetOf[*sidebarState](e, c.parent); sb == nil {
+		return
+	}
+	el := c.add(kindGroup)
+	it := &sidebarItem{id: id, label: label, entry: true}
+	bindString(label, func(s string) { it.label = s })
+	e.x(el.id).widget = it
 }
 
 // Badge returns a short text in a pill, as a count of unread messages
