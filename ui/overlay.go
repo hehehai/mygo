@@ -64,7 +64,7 @@ func Popover(anchor Element, open *Signal[bool], fn func(panel Element), place .
 		place = []Placement{p}
 	}
 	popoverBase(c, anchor, open, func(panel Element) {
-		panel.baseStyle(popoverStyle())
+		panel.baseStyle(popoverStyle(), themePopupRadius(c.Theme()))
 		fn(panel)
 	}, place)
 }
@@ -310,7 +310,7 @@ func dialogPanel(c *Context, l *layer, look bool, fn func(back, panel Element)) 
 				w := c.Size().Get().Width
 				c.Theme()
 				return max(0, min(dialogLeast, w/c.e.spacingOf(panel.id)-2*dialogMargin))
-			}, func(least float32) { panel.baseStyle(dialogStyle(least)) })
+			}, func(least float32) { panel.baseStyle(dialogStyle(least), themeDialogRadius(c.Theme())) })
 		}
 		back.baseStyle(backdrop())
 		l.panel = panel.id
@@ -375,7 +375,7 @@ func AlertDialog[T, M StringValue](open *Signal[bool], title T, message M, butto
 			panel.TabStop(false).FocusRing(false)
 			c.e.setFocus(panel.id, false)
 		}
-		Text(title).Style(style.FontWeight(style.Bold), style.FontSize(c.Theme().FontSize+2))
+		Text(title).Style(style.FontWeight(c.Theme().titleWeight(style.Bold)), style.FontSize(c.Theme().FontSize+2))
 		if m, ok := any(message).(string); !ok || m != "" {
 			// Hidden while it says nothing.
 			msg := Text(message).Style(style.TextColor(style.Palette.TextMuted))

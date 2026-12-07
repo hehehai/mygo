@@ -122,14 +122,14 @@ func selectNamed(selected *Signal[string], options func() []string, name func(st
 			})
 		}
 		if len(opts) > virtualOptionThreshold {
-			panel.baseStyle(menuPanelStyle(), style.MinWidth(e.n(id).w))
+			panel.baseStyle(menuPanelStyle(), themePopupRadius(c.Theme()), style.MinWidth(e.n(id).w))
 			list := sel.Items(opts, fill)
 			if name != nil {
 				list.ItemLabel(name)
 			}
 			return
 		}
-		panel.baseStyle(menuStyle(), style.MinWidth(e.n(id).w))
+		panel.baseStyle(menuStyle(), themePopupRadius(c.Theme()), style.MinWidth(e.n(id).w))
 		for _, o := range opts {
 			fill(o, sel.Item(o))
 		}
@@ -219,11 +219,11 @@ func MultiSelect[V ListValue[string]](selected *Signal[[]string], options V) *Mu
 			})
 		}
 		if len(opts) > virtualOptionThreshold {
-			panel.baseStyle(menuPanelStyle(), style.MinWidth(e.n(id).w))
+			panel.baseStyle(menuPanelStyle(), themePopupRadius(c.Theme()), style.MinWidth(e.n(id).w))
 			sel.Items(opts, fill)
 			return
 		}
-		panel.baseStyle(menuStyle(), style.MinWidth(e.n(id).w))
+		panel.baseStyle(menuStyle(), themePopupRadius(c.Theme()), style.MinWidth(e.n(id).w))
 		for _, o := range opts {
 			fill(o, sel.Item(o))
 		}
@@ -235,7 +235,7 @@ func MultiSelect[V ListValue[string]](selected *Signal[[]string], options V) *Mu
 // highlighted while it has the focus.
 func optionStyle() style.Attr {
 	hi := menuHiStyle()
-	return style.Of(menuRowStyle(), style.Focused(hi))
+	return style.Of(menuRowStyle(), themePopupItemRadius(cur().Theme()), style.Focused(hi))
 }
 
 // Combobox returns a field choosing selected among options, as typing

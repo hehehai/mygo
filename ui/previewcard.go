@@ -104,7 +104,7 @@ func PreviewCard(trigger Element, fn func(panel Element), options ...PreviewCard
 		o.Placement.Offset = 8
 	}
 	makePreviewCard(cur(), trigger, o, func(panel Element) {
-		panel.baseStyle(popoverStyle(), previewCardStyle(), previewCardMotion())
+		panel.baseStyle(popoverStyle(), themePopupRadius(cur().Theme()), previewCardStyle(), previewCardMotion())
 		fn(panel)
 	})
 }

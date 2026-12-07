@@ -339,7 +339,7 @@ func SidebarSectionWith[V StringValue](title V, open *Signal[bool], o SidebarSec
 		}
 		e.x(head.id).widget = &sidebarSection{open: open}
 		head.Children(func() {
-			Text(title).Style(style.FontSize(func() float32 { return max(head.fontSize()-1, 1) }), style.FontWeight(style.Semibold),
+			Text(title).Style(style.FontSize(func() float32 { return max(head.fontSize()-1, 1) }), style.FontWeight(c.Theme().titleWeight(style.Semibold)),
 				style.TextColor(style.Palette.TextMuted), style.Grow(1), style.SingleLine(true))
 			if open != nil {
 				// Shown while the title is hovered: a group style, which

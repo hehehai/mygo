@@ -588,6 +588,7 @@ func (cb *ComboboxParts) themedOptions(options func() []string) {
 	l := comboLooksOf()
 	cb.Popup(func(panel Element) {
 		minW := style.MinWidth(cb.e.n(cb.l.anchor).w)
+		th := cur().Theme()
 		virt := len(items.Peek()) > virtualOptionThreshold
 		isVirt := NewMemo(func() bool {
 			if len(items.Get()) > virtualOptionThreshold {
@@ -597,20 +598,20 @@ func (cb *ComboboxParts) themedOptions(options func() []string) {
 		})
 		Effect(func() {
 			if isVirt.Get() {
-				panel.baseStyle(l.panel, minW)
+				panel.baseStyle(l.panel, themePopupRadius(th), minW)
 			} else {
-				panel.baseStyle(l.panel, style.Overflow(style.Scroll), minW)
+				panel.baseStyle(l.panel, themePopupRadius(th), style.Overflow(style.Scroll), minW)
 			}
 		})
 		Show(isVirt.Get, func() {
 			cb.Items(items, func(o string, item Element) {
-				item.Label(o).baseStyle(l.option).Children(func() {
+				item.Label(o).baseStyle(l.option, themePopupItemRadius(th)).Children(func() {
 					Text(o).Style(style.SingleLine(true))
 				})
 			})
 		}, func() {
 			For(items, func(s string) string { return s }, func(o string) {
-				cb.Item(o).Label(o).baseStyle(l.option).Children(func() {
+				cb.Item(o).Label(o).baseStyle(l.option, themePopupItemRadius(th)).Children(func() {
 					Text(o).Style(style.SingleLine(true))
 				})
 			})

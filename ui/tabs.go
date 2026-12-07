@@ -66,7 +66,11 @@ func (ch *ChoiceElement) Choice(i int) Element {
 func Tabs(selected *Signal[int], labels ...string) *ChoiceElement {
 	c := cur()
 	l := choiceLooksOf()
-	ch := choices(c, selected, labels, l.tabList, l.tab, RoleTabList, RoleTab)
+	tabStyle := l.tab
+	if w := c.Theme().TitleWeight; w > 0 {
+		tabStyle = style.Of(tabStyle, style.Checked(style.FontWeight(w)))
+	}
+	ch := choices(c, selected, labels, l.tabList, tabStyle, RoleTabList, RoleTab)
 	e := c.e
 	for _, tab := range ch.items {
 		id := tab.id
