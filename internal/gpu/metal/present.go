@@ -217,6 +217,7 @@ func (r *Renderer) stash(s *scene.Scene, damage []image.Rectangle, known bool) e
 		return err
 	}
 	r.b.BoundBatches(r.diff.Bounds())
+	r.noteLeftOut(s, r.diff.Bounds())
 	damage = r.pipelineDamage(damage, known)
 	if !noPartial {
 		r.ages.Add(damage, !known)

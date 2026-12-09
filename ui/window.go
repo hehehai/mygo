@@ -1007,6 +1007,7 @@ func (h *windowHost) present(s *scene.Scene) {
 		if d, ok := h.gpu.(deferringRenderer); ok {
 			h.deferred = d.Deferred()
 		}
+		h.drawLeftOut()
 		return
 	}
 	// Moving layers on whole pixels: copied, not resampled, every frame.
@@ -1141,6 +1142,7 @@ func (h *windowHost) render(s *scene.Scene) bool {
 	for try := 0; h.gpu != nil; try++ {
 		g := h.gpu
 		h.withWindow(g)
+		applyTextureBudget(g)
 		err := g.Render(s)
 		if err == nil {
 			return true

@@ -370,6 +370,9 @@ type texture struct {
 	// gpu marks an image's texture that its GPUSource gave, which shows
 	// memory of its own (an IOSurface): never one to upload pixels into.
 	gpu bool
+	// bytes is what an image's texture of its pixels counts against the
+	// budget (ui.SetTextureBudget), 0 for others.
+	bytes int64
 }
 
 // drawState is what drawing scenes into a target keeps from frame to
@@ -497,6 +500,8 @@ type Renderer struct {
 	video  videoState
 	// tm is what MYGO_METAL_TIMING measures of a frame (timing.go).
 	tm timingState
+	// img bounds the images' textures (budget.go).
+	img budgetState
 	// canvases are the textures canvases are drawn into; canvasPool holds
 	// recently released render-target textures so transient slide/effect
 	// layers avoid reallocating full-screen textures on every transition.
@@ -1166,31 +1171,38 @@ func (r *Renderer) imageTexture(img *scene.Image) uintptr {
 	// An image larger than textures can be goes to a smaller one.
 	w, h := gpu.TextureSize(img.W, img.H, r.maxTexture)
 	if t == nil {
+		if !r.admit(img) {
+			return 0 // left out: drawn by a later frame (budget.go)
+		}
 		pix := gpu.TexturePixels(img, w, h)
 		if pix == nil {
 			return 0
 		}
-		tex := r.newTexture(w, h, pixelFormatRGBA8Unorm, usageShaderRead, pix, w*4)
+		tex := r.upload(w, h, pix)
 		if tex == 0 {
 			return 0
 		}
 		t = &texture{tex: tex, w: w, h: h, ver: img.Version()}
 		r.images[img.ID()] = t
+		r.count(t, imageBytes(w, h))
 		img.Uploaded()
 	} else if t.w != w || t.h != h {
 		if pix := gpu.TexturePixels(img, w, h); pix != nil {
-			tex := r.newTexture(w, h, pixelFormatRGBA8Unorm, usageShaderRead, pix, w*4)
+			tex := r.upload(w, h, pix)
 			if tex == 0 {
 				return 0
 			}
 			release(&t.tex)
 			t.tex, t.w, t.h, t.ver = tex, w, h, img.Version()
+			r.count(t, imageBytes(w, h))
 			img.Uploaded()
 		}
 	} else if t.ver != img.Version() {
 		if pix := gpu.TexturePixels(img, w, h); pix != nil {
 			r.waitLast() // frames in flight read this texture
-			msgReplaceRegion(t.tex, sel("replaceRegion:mipmapLevel:withBytes:bytesPerRow:"), mtlRegion{W: uint(w), H: uint(h), D: 1}, 0, unsafe.Pointer(&pix[0]), uint(w*4))
+			r.timeUpload(len(pix), func() {
+				msgReplaceRegion(t.tex, sel("replaceRegion:mipmapLevel:withBytes:bytesPerRow:"), mtlRegion{W: uint(w), H: uint(h), D: 1}, 0, unsafe.Pointer(&pix[0]), uint(w*4))
+			})
 			t.ver = img.Version()
 			img.Uploaded()
 		}
@@ -1295,6 +1307,7 @@ func (r *Renderer) prepare(s *scene.Scene) (cb id, built *scene.Scene, err error
 		return 0, nil, r.err
 	}
 	r.frame++
+	r.beginBudget()
 	if err := r.syncAtlas(&r.mask, s.MaskAtlas, pixelFormatR8Unorm); err != nil {
 		return 0, nil, err
 	}
@@ -1402,7 +1415,10 @@ func (r *Renderer) drawCanvas(cb id, c *scene.Image) error {
 	t.b.NoClasses, t.b.GeneralClasses = r.b.NoClasses, r.b.GeneralClasses
 	t.b.GeneralFill, t.b.NoClipSkip = r.b.GeneralFill, r.b.NoClipSkip
 	t.b.ShareMasks(&r.b)
+	// Drawn once a version: an image the budget left out would stay out.
+	r.img.unbounded = true
 	err := r.drawInto(cb, cs, t.tex, &t.drawState)
+	r.img.unbounded = false
 	t.b.ReturnMasks(&r.b)
 	if err != nil {
 		return err
@@ -2013,6 +2029,8 @@ func (r *Renderer) render(s *scene.Scene) error {
 	}
 	r.diff.Wide = r.wide
 	damage, known := r.diff.Diff(s)
+	// Where the last frame left out images past the budget's uploads.
+	damage, known = r.takeLeftOut(damage, known)
 	if known && len(damage) == 0 && !sync {
 		r.redrew = redrewNothing
 		return nil
@@ -2118,6 +2136,7 @@ func (r *Renderer) drawFrame(s *scene.Scene, damage []image.Rectangle, known boo
 		return 0, err
 	}
 	r.b.BoundBatches(r.diff.Bounds())
+	r.noteLeftOut(s, r.diff.Bounds())
 	damage = r.pipelineDamage(damage, known)
 	if !noPartial {
 		r.ages.Add(damage, !known)
@@ -2386,7 +2405,7 @@ func (r *Renderer) trim() {
 	r.pre.drain()
 	pool(func() {
 		r.waitLast()
-		r.releaseTextures()
+		r.releaseIdle()
 		r.ages.Reset()
 		r.diff.Release()
 		tx := class("CATransaction")
@@ -2507,6 +2526,9 @@ func (r *Renderer) sweepIfDue() {
 	if len(r.video.images) != 0 {
 		r.sweepVideo()
 	}
+
+	// Past the budget, the textures of the images drawn longest ago go.
+	r.trimImages()
 	if r.frame-r.swept >= sweepEvery {
 		r.swept = r.frame
 		r.sweep()
