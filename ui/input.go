@@ -488,7 +488,11 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 			e.activeFn(on)
 		}
 	case platform.AccessibilityOn:
+		was := e.access
 		e.access, e.live = true, nil
+		if !was {
+			e.changed(e.accessSig)
+		}
 		e.retellAccess()
 	case platform.AccessAction:
 		e.accessAction(ev)

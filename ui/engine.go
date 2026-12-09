@@ -480,10 +480,10 @@ type engine struct {
 	// view reads it.
 	zoom    *zoomState
 	sizeSig *reactive.Signal[Size]
-	// themeSig, prefsSig, zoomSig, localeSig, modsSig and dirSig are what
-	// the Context's getters of them read, so that a binding reading one
-	// follows its changes (tracked.go): nil until one is read.
-	themeSig, prefsSig, zoomSig, localeSig, modsSig, dirSig changeSig
+	// themeSig, prefsSig, zoomSig, localeSig, modsSig, dirSig, scaleSig and
+	// accessSig are what the Context's getters of them read, so that a
+	// binding reading one follows its changes (tracked.go): nil until read.
+	themeSig, prefsSig, zoomSig, localeSig, modsSig, dirSig, scaleSig, accessSig changeSig
 
 	// insp is the window's inspector, in windows whose developer tools
 	// are on (inspector.go): nil elsewhere, and in builds without it

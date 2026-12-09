@@ -69,6 +69,25 @@ func (c *Context) Zoom() float32 {
 	return c.e.zoomFactor()
 }
 
+// PixelScale returns how many device pixels one DIP is: the display's
+// backing scale times the content's zoom (SetZoom). A binding, memo or
+// effect reading it runs again when it changes.
+func (c *Context) PixelScale() float32 {
+	readWindowValue(&c.e.scaleSig)
+	if c.e.scale <= 0 {
+		return 1
+	}
+	return c.e.scale
+}
+
+// AccessibilityActive reports whether assistive technology (such as a
+// screen reader) is reading the window. A binding, memo or effect reading
+// it runs again when assistive technology connects.
+func (c *Context) AccessibilityActive() bool {
+	readWindowValue(&c.e.accessSig)
+	return c.e.access
+}
+
 // zoomFactor is the content's zoom, 1 for none.
 func (e *engine) zoomFactor() float32 {
 	if e.zoom == nil {
@@ -120,6 +139,7 @@ func (e *engine) setSize(w, h, scale float32) {
 	}
 	if scale != e.scale {
 		e.scale = scale
+		e.changed(e.scaleSig)
 		e.markAll(dirtyPaint)
 	}
 	if w == e.width && h == e.height {

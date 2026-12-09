@@ -979,10 +979,16 @@ func (t *Tester) Access() *platform.AccessTree { return t.e.windowAccess(t.e.acc
 // a window is once assistive technology asks for its tree: the frames
 // send it, with what the view announces (Announcements). What the view
 // announced before is read by nobody.
+// UseScreenReader turns accessibility on for the tested window, as a
+// screen reader connecting does.
 func (t *Tester) UseScreenReader() {
 	t.h.told = nil
 	t.send(platform.SurfaceEvent{Kind: platform.AccessibilityOn})
 }
+
+// AccessibilityOn turns accessibility on for the tested window, as
+// UseScreenReader does.
+func (t *Tester) AccessibilityOn() { t.UseScreenReader() }
 
 // Announcements returns what the view asked screen readers to read out
 // (Context.Announce, a toast, the title of a page a Router shows), and
