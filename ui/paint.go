@@ -1327,7 +1327,7 @@ func (p *Painter) glyphs(l *text.Layout, x, y float32, c style.Color, colorAt fu
 	// them.
 	gs := p.glyphSpace(l, x, y)
 	s := gs.scale
-	shade := text.ShadeOf(c.R, c.G, c.B)
+	shade := p.shadeOf(c)
 	start := int32(len(p.s.Glyphs))
 	gc := sceneColor(c.Alpha(p.opacity))
 	gw := p.wide(c.Alpha(p.opacity), style.Color{}, style.Color{})
@@ -1358,7 +1358,7 @@ func (p *Painter) glyphs(l *text.Layout, x, y float32, c style.Color, colorAt fu
 				gc, shade, gw = base, baseShade, baseWide
 				if sc, ok := colorAt(g.Cluster); ok {
 					rc := p.e.theme.Resolve(sc)
-					gc, shade = sceneColor(rc.Alpha(p.opacity)), text.ShadeOf(rc.R, rc.G, rc.B)
+					gc, shade = sceneColor(rc.Alpha(p.opacity)), p.shadeOf(rc)
 					gw = p.wide(rc.Alpha(p.opacity), style.Color{}, style.Color{})
 				}
 				if gc.A == 0 {

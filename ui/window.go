@@ -17,6 +17,23 @@ import (
 // mygo.WindowOptions.Content. Make it with View.
 type Content struct {
 	view func()
+	// unsmoothed is FontSmoothing(false).
+	unsmoothed bool
+}
+
+// FontSmoothing turns font smoothing off (or back on) for the text of the
+// windows showing the content. On macOS, Core Text's font smoothing, on
+// while the user leaves it on, emboldens glyphs, the more the lighter the
+// text; AppKit applies it to text over an opaque background. Text over a
+// window's material or a transparent window, as a floating HUD's, can
+// turn it off to draw as thin as text styled -webkit-font-smoothing:
+// antialiased (Font.Antialiased, for every text of the window). Thickened
+// glyphs (Font.Thicken) stay thick. Other platforms, which do not smooth
+// fonts this way, ignore it. Set it before the content is attached to a
+// window.
+func (v *Content) FontSmoothing(on bool) *Content {
+	v.unsmoothed = !on
+	return v
 }
 
 // View returns the content of a window made by view, for
@@ -136,6 +153,7 @@ var prepareGPU func(s platform.Surface, ready func()) bool
 func (v *Content) AttachContent(conn *surface.Conn) {
 	h := &windowHost{conn: conn}
 	e := newEngine(h)
+	e.unsmoothed = v.unsmoothed
 	e.accessPace, e.accessLater = accessPace, h.later
 	h.e = e
 	conn.Event = h.event

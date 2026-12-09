@@ -44,6 +44,9 @@ type engine struct {
 	ctx   *Context
 	host  host
 	text  *text.System
+	// unsmoothed draws the window's text without font smoothing
+	// (Content.FontSmoothing).
+	unsmoothed bool
 	theme *Theme
 	// themeSet says the app set the theme, which the system's appearance
 	// then does not change; themes are the light and dark ones it follows

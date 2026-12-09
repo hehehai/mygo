@@ -102,7 +102,7 @@ func (p *Painter) Glyphs(glyphs []Glyph, x, y float32, c style.Color) {
 		}
 	}
 	s := gs.scale
-	shade := text.ShadeOf(c.R, c.G, c.B)
+	shade := p.shadeOf(c)
 	gc := sceneColor(c.Alpha(p.opacity))
 	baseline := sys.Baseline(y*s + gs.dy)
 	start := int32(len(p.s.Glyphs))
@@ -138,4 +138,14 @@ func (p *Painter) Glyphs(glyphs []Glyph, x, y float32, c style.Color) {
 	if end := int32(len(p.s.Glyphs)); end > start {
 		gs.op(p, start, end)
 	}
+}
+
+// shadeOf returns the shade glyphs of text of color c are drawn in: Flat
+// in a window without font smoothing (Content.FontSmoothing), else the
+// color's.
+func (p *Painter) shadeOf(c style.Color) text.Shade {
+	if p.e.unsmoothed {
+		return text.Flat
+	}
+	return text.ShadeOf(c.R, c.G, c.B)
 }

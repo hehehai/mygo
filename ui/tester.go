@@ -1014,6 +1014,14 @@ func (t *Tester) SetScale(s float32) {
 	t.Frame()
 }
 
+// SetFontSmoothing turns font smoothing on or off for the window's text,
+// as Content.FontSmoothing does for a window's.
+func (t *Tester) SetFontSmoothing(on bool) {
+	t.e.unsmoothed = !on
+	t.e.markAll(dirtyPaint)
+	t.Frame()
+}
+
 // SetZoom zooms the content by z, as the view's Context.SetZoom does. The
 // Tester's coordinates stay the window's: Find, ClickAt, MoveTo, Scroll,
 // Access and TextInputState are in its DIPs, z times the view's.
