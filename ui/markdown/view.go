@@ -71,6 +71,13 @@ type Options struct {
 	// Theme.Link when it returns true: a citation, or an aside, in a
 	// muted color. A link still being written has none yet.
 	LinkColor func(dest string) (Color, bool)
+	// Highlights, when set, returns byte ranges of the source to highlight
+	// behind their text (e.g. reader-marked passages). Tracked reactively
+	// when reading a signal.
+	Highlights func() []Highlight
+	// ContextMenu, when set, appends the app's items to the view's context
+	// menu after Copy as Markdown.
+	ContextMenu func(m *ui.Menu)
 	// OnTask, when set, makes the check boxes of task list items controls
 	// of the app's: a click on one, or Space or Enter while it has the
 	// focus, calls it with the item's line in the view's source, from 1,
@@ -275,6 +282,8 @@ type viewState struct {
 	reveal revealState
 	sb     spanBuilder
 	fade   func(src int) float32
+	hl     []Highlight
+	hlGen  uint32
 	notes  map[string]int
 	// root holds the rows of the document's blocks, and notes those of
 	// its footnotes.
@@ -391,6 +400,9 @@ func build(c *ui.Context, src func() string, streaming func() bool, o *Options) 
 		root.ContextMenu(func(m *ui.Menu) {
 			m.EditItems()
 			m.Item(l10n.In(c.Locale()).CopyAsMarkdown()).OnClick(copyMarkdown)
+			if st.o.ContextMenu != nil {
+				st.o.ContextMenu(m)
+			}
 		})
 		root.Selectable().CopyData(st.copyData)
 	}
@@ -409,6 +421,16 @@ func build(c *ui.Context, src func() string, streaming func() bool, o *Options) 
 	ui.Watch(func() viewInput { return viewInput{src(), streaming(), st.tick.Get()} }, func(in, _ viewInput) {
 		st.update(in.text, in.streaming)
 	})
+	if o.Highlights != nil {
+		ui.Effect(func() {
+			next := o.Highlights()
+			if !slices.Equal(next, st.hl) {
+				st.hl = slices.Clone(next)
+				st.hlGen++
+				st.tick.Set(st.tick.Peek() + 1)
+			}
+		})
+	}
 	if o.Anchor != nil {
 		ui.Watch(o.Anchor, func(name, _ string) {
 			if name != "" {
@@ -432,6 +454,13 @@ type viewInput struct {
 // update shows text, being written while streaming: as much of it as the
 // reveal shows by now.
 func (st *viewState) update(text string, streaming bool) {
+	if st.o.Highlights != nil {
+		next := st.o.Highlights()
+		if !slices.Equal(next, st.hl) {
+			st.hl = slices.Clone(next)
+			st.hlGen++
+		}
+	}
 	now := st.c.Now()
 	if st.reveal.last.IsZero() {
 		// Text comes in from the next tick on, a unit per frame, not as
@@ -513,6 +542,7 @@ type blockRow struct {
 	// its spans, and the pieces its RichText is made of; plain is its
 	// text, as a cell's name.
 	rev    uint32
+	hlGen  uint32
 	end    int
 	base   spanStyle
 	built  bool
@@ -751,13 +781,14 @@ func (st *viewState) syncPara(r *blockRow, j int, base spanStyle) bool {
 		st.texts = append(st.texts, textRow{r, j})
 	}
 	fading := st.fade != nil && st.fade(max(b.End-1, b.Start)) < 1
-	if r.built && r.rev == b.Revision() && r.end == b.End && r.base == base && !r.para.fading && !fading && !b.Healed() && st.sameResolved(j, &r.para) {
+	if r.built && r.rev == b.Revision() && r.end == b.End && r.base == base && r.hlGen == st.hlGen && !r.para.fading && !fading && !b.Healed() && st.sameResolved(j, &r.para) {
 		return false
 	}
-	r.rev, r.end, r.base, r.built = b.Revision(), b.End, base, true
+	r.rev, r.end, r.base, r.hlGen, r.built = b.Revision(), b.End, base, st.hlGen, true
 	sb := &st.sb
 	sb.d, sb.th, sb.block = d, &st.th, j
 	sb.fade = st.fade
+	sb.hl = st.hl
 	sb.notes = st.noteNumber
 	sb.base = st.th.FontSize
 	if base.size != 0 {

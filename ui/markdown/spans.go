@@ -93,6 +93,7 @@ type spanBuilder struct {
 	in    []parser.Inline
 	p     *para
 	fade  func(src int) float32 // the opacity of text at a source offset, while revealing
+	hl    []Highlight
 	style spanStyle
 	// html is the stack of inline HTML tags open, as <b>.
 	html []string
@@ -171,7 +172,7 @@ func (sb *spanBuilder) add(text string, src, end int, exact bool, s spanStyle) {
 			for n < len(text) && !utf8.RuneStart(text[n]) {
 				n++
 			}
-			sb.addSpan(text[:n], src, src+n, exact, s, a)
+			sb.addWithHL(text[:n], src, src+n, exact, s, a)
 			text, src = text[n:], src+n
 		}
 		return
@@ -180,7 +181,7 @@ func (sb *spanBuilder) add(text string, src, end int, exact bool, s spanStyle) {
 	if sb.fade != nil {
 		a = sb.fade(src)
 	}
-	sb.addSpan(text, src, end, exact, s, a)
+	sb.addWithHL(text, src, end, exact, s, a)
 }
 
 // addAligned adds text that comes from the source's [src, end) written
@@ -271,6 +272,11 @@ func (sb *spanBuilder) addSpan(text string, src, end int, exact bool, s spanStyl
 	}
 	if s.mark {
 		bg = th.Mark
+	}
+	if !s.code {
+		if c, ok := sb.hlAt(src, end); ok {
+			bg = c
+		}
 	}
 	if s.color.IsSet() {
 		color = s.color
