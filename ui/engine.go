@@ -592,6 +592,9 @@ type engine struct {
 	// Element.Direction change wakes only what is inside it.
 	themeSig, prefsSig, zoomSig, localeSig, modsSig, dirSig changeSig
 	dirSigs                                                 map[nodeID]changeSig
+	// pixelScaleSig and accessSig are what Context.PixelScale and
+	// AccessibilityActive read (tracked.go): nil until read.
+	pixelScaleSig, accessSig changeSig
 
 	// insp is the window's inspector, in windows whose developer tools
 	// are on (inspector.go): nil elsewhere, and in builds without it

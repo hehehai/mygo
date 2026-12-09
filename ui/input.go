@@ -588,7 +588,11 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 			e.activeFn(on)
 		}
 	case platform.AccessibilityOn:
+		was := e.access
 		e.access, e.live = true, nil
+		if !was {
+			e.changed(e.accessSig)
+		}
 		e.retellAccess()
 		if e.laidW > 0 && !e.dirty() {
 			// The last frame shows what the window does: tell its tree at
