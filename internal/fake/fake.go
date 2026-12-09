@@ -1949,6 +1949,25 @@ func (s *Surface) SetDropFormats(f []transfer.Format) {
 	s.dropFormats = append([]transfer.Format(nil), f...)
 }
 
+// SetDataDragPreview changes the active drag's preview (Preview, Width,
+// Height, HotX, HotY of DataDrag). Main thread only.
+func (s *Surface) SetDataDragPreview(preview []byte, width, height, hotX, hotY int) {
+	if d := s.dataDrag; d != nil {
+		d.Preview, d.Width, d.Height, d.HotX, d.HotY = preview, width, height, hotX, hotY
+		d.Previews = nil
+	}
+}
+
+// SetDataDragPreviews changes the active drag's multi-item previews. Main
+// thread only.
+func (s *Surface) SetDataDragPreviews(previews []platform.DragPreview, hotX, hotY int) {
+	if d := s.dataDrag; d != nil && len(previews) > 0 {
+		d.Previews = append([]platform.DragPreview(nil), previews...)
+		d.Preview, d.Width, d.Height = previews[0].Pix, previews[0].Width, previews[0].Height
+		d.HotX, d.HotY = hotX, hotY
+	}
+}
+
 // DataDrag returns the active native-source request. Main thread only.
 func (s *Surface) DataDrag() *platform.DragRequest { return s.dataDrag }
 

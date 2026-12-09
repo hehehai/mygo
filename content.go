@@ -32,6 +32,7 @@ func (w *Window) attachContent(content Content) {
 		panic("mygo: the backend " + backend().Name() + " created no surface for the window's Content")
 	}
 	w.conn = &surface.Conn{
+<<<<<<< ours
 		Surface:        s,
 		Window:         w,
 		Menus:          windowMenus{w},
@@ -39,6 +40,14 @@ func (w *Window) attachContent(content Content) {
 		Clipboard:      backend().Clipboard(),
 		StartDataDrag:  w.startDataDrag,
 		CancelDataDrag: w.cancelDataDrag,
+=======
+		Surface:            s,
+		Window:             w,
+		Clipboard:          backend().Clipboard(),
+		StartDataDrag:       w.startDataDrag,
+		CancelDataDrag:      w.cancelDataDrag,
+		SetDataDragPreview:  w.setDataDragPreview,
+		SetDataDragPreviews: w.setDataDragPreviews,
 		StartDrag: func() {
 			if w.native != nil {
 				w.native.StartDrag()

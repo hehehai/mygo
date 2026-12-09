@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"image"
 	"log"
 	"os"
 	"time"
@@ -295,6 +296,9 @@ type windowHost struct {
 	conn *surface.Conn
 	e    *engine
 	gpu  gpuRenderer
+	dragPreview *image.RGBA
+	dragHot     image.Point
+	dragRadius  float64
 	// gpuTried tells that a frame tried to make the GPU renderer, and
 	// gpuSince when the renderer was made; after a failure, retryAt is when
 	// one tries again, and backoff how long the next failure waits.

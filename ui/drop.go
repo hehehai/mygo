@@ -125,6 +125,8 @@ type drops struct {
 	fileOver, dataOver, valueOver nodeID
 	incoming                      *platform.DataDragEvent
 	value                         any
+	dragInfo                      *DataDragInfo
+	dragSig                       changeSig
 	// formats are the formats the window was told it takes, and
 	// formatsDirty says the targets' formats may have changed.
 	formats      []transfer.Format
@@ -207,6 +209,13 @@ type dataDragHost interface {
 func (h *windowHost) startDataDrag(data transfer.Data, local any, options transfer.DragOptions, x, y float32) error {
 	if h.conn.StartDataDrag == nil {
 		return errNoDataDrag
+	}
+	if rgba, ok := options.Preview.(*image.RGBA); ok {
+		h.dragPreview = rgba
+		h.dragHot = options.PreviewOffset
+		h.dragRadius = 0
+	} else {
+		h.dragPreview = nil
 	}
 	return h.conn.StartDataDrag(data, local, options, float64(x), float64(y))
 }
@@ -402,6 +411,13 @@ func (d *drops) dataDrag(ev platform.SurfaceEvent) bool {
 		return false
 	}
 	p := evPoint(ev)
+	d.dragInfo = &DataDragInfo{
+		At:         p,
+		Local:      dd.Local,
+		Formats:    dd.Offer.Formats,
+		Operations: dd.Offer.Operations,
+	}
+	d.e.changed(d.dragSig)
 	id, r := d.dataTarget(p, dd)
 	entered := id != d.dataOver
 	in := *dd
@@ -446,7 +462,13 @@ func (d *drops) setDataOver(id nodeID, in *platform.DataDragEvent) {
 }
 
 // clearData forgets the data dragged over the window.
-func (d *drops) clearData() { d.setDataOver(0, nil) }
+func (d *drops) clearData() {
+	if d.dragInfo != nil {
+		d.dragInfo = nil
+		d.e.changed(d.dragSig)
+	}
+	d.setDataOver(0, nil)
+}
 
 // dataDrop drops data at the event's point, and reports whether an
 // element took it.

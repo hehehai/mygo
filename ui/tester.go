@@ -50,6 +50,7 @@ type testHost struct {
 	last   *scene.Scene
 	cursor    style.CursorShape
 	cursorImg *ImageCursor
+	dragScale float32
 	input  platform.TextInputState
 	access *platform.AccessTree
 	// told are the texts the access trees announced.

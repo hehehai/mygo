@@ -40,14 +40,43 @@ func Negotiate(source, destination, suggested Operation) Operation {
 // DragOptions configures a native source. The default operation is copy.
 type DragOptions struct {
 	Operations Operation
+	// Local is what the drag offers the windows of this process (none:
+	// Operations); other apps get Operations only. A source whose files
+	// must not leave where they are (a file manager moves a file it is
+	// offered a move for) offers them Copy, and its own windows Copy|Move
+	// too, which tell by the effect they answer (Element.DropEffect) what
+	// a drop does — the pointer shows it. Where the platform cannot tell
+	// the process's own windows from other apps' the drag offers
+	// Operations everywhere (only macOS tells them).
+	Local Operation
 	// Preview is copied at drag start. Hotspot is in image pixels; the
 	// preview is displayed in DIPs (one pixel per DIP).
 	Preview image.Image
 	Hotspot image.Point
+	// Previews, when non-empty, supplies distinct preview images for the
+	// first items of a multi-item native drag (index 0 is the primary item
+	// under the pointer, followed by secondary items stacked behind it).
+	// Ignored when PreviewFrom returns images.
+	Previews []image.Image
+	// PreviewFrom, when non-nil, builds the drag preview(s) lazily on the
+	// main thread only when a drag actually starts. Returning a hotspot
+	// with a negative coordinate computes the hotspot from where the
+	// pointer pressed the source element. Returning nil falls back to
+	// Previews, Preview, or a snapshot of the element.
+	PreviewFrom func() ([]image.Image, image.Point)
 	// Done runs on the main thread exactly once, including cancellation,
 	// startup failure and source-window destruction. Delete or remove the
 	// original only after a successful Move; MyGo never deletes files.
 	Done func(Result)
+}
+
+// LocalOperations is what the drag offers the windows of this process
+// (Local, else Operations), the safe default supplied.
+func (o DragOptions) LocalOperations() Operation {
+	if o.Local != None {
+		return o.Local.Allowed()
+	}
+	return o.Operations.Allowed()
 }
 
 // Result reports the destination's final effect. None means no drop.
