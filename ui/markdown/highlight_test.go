@@ -37,12 +37,16 @@ func TestHighlightsAndSelectionRange(t *testing.T) {
 		t.Fatalf("highlight span not found in %+v", r.para.spans)
 	}
 
-	// Select all and check SelectionRange.
+	// Click inside paragraph reports ClickedAt source byte offset.
 	rect, ok := tt.Find("Hello world, this is marked text.")
 	if !ok {
 		t.Fatal("paragraph text not found")
 	}
 	tt.ClickAt(ui.Point{X: rect.X + 4, Y: rect.Y + rect.H/2})
+	if off, ok := view.ClickedAt(); !ok || off < 0 || off >= len("Hello world, this is marked text.") {
+		t.Fatalf("ClickedAt after click = (%d, %v)", off, ok)
+	}
+	// Select all and check SelectionRange.
 	tt.Key(ui.Cmd, ui.KeyA)
 	a, b, ok := view.SelectionRange()
 	if !ok || a != 0 || b < len("Hello world") {

@@ -63,9 +63,11 @@ type selScope struct {
 	copyData func(parts []SelectedText) transfer.Data
 	// made says Selectable set the container up.
 	made bool
-	// sig tells SelectedTexts and Selecting the selection changed, once
-	// one of them was read.
-	sig *reactive.Signal[int]
+	// sig tells SelectedTexts, Selecting and TextClicked the selection
+	// changed, once one of them was read.
+	sig      *reactive.Signal[int]
+	clicked  SelectedText
+	hasClick bool
 }
 
 // scopeOf returns the selection scope of the box id, made on first use.
@@ -441,6 +443,7 @@ func (sc *selScope) pointer(ev PointerEvent) {
 		if ev.Button != 0 {
 			return
 		}
+		sc.hasClick = false
 		at := sc.textAt(p)
 		if at.id == 0 {
 			return
@@ -467,6 +470,19 @@ func (sc *selScope) pointer(ev PointerEvent) {
 	case PointerRelease, PointerCancel:
 		if sc.dragging {
 			sc.dragging = false
+			if ev.Kind == PointerRelease && sc.unit <= 1 && sc.anchor == sc.caret && sc.caret.id != 0 && sc.index(sc.caret.id) >= 0 {
+				id := sc.caret.id
+				n := e.n(id)
+				sc.clicked = SelectedText{
+					Element: Element{c: sc.el.c, id: id, gen: n.gen},
+					Text:    e.texts[id],
+					Start:   sc.caret.at,
+					End:     sc.caret.at,
+				}
+				sc.hasClick = true
+			} else {
+				sc.hasClick = false
+			}
 			sc.sync()
 		}
 	}
@@ -867,6 +883,25 @@ func (el Element) SelectedTexts() []SelectedText {
 	}
 	sc.read()
 	return sc.parts()
+}
+
+// TextClicked returns the text position clicked without selecting (a
+// single primary-button press and release at the same rune) inside a
+// Selectable container. It tracks the selection scope reactively.
+func (el Element) TextClicked() (SelectedText, bool) {
+	id := el.node()
+	if id == 0 {
+		return SelectedText{}, false
+	}
+	sc := el.c.e.ext[id].scoped()
+	if sc == nil || sc.off {
+		return SelectedText{}, false
+	}
+	sc.read()
+	if !sc.hasClick {
+		return SelectedText{}, false
+	}
+	return sc.clicked, true
 }
 
 // Selecting reports whether the pointer is selecting text of a

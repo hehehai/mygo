@@ -82,6 +82,23 @@ func (v *ViewElement) SelectionRange() (start, end int, ok bool) {
 	return a, b, b > a
 }
 
+// ClickedAt returns the source byte offset of a click (without selecting)
+// inside the Markdown view, or ok=false when no click occurred.
+func (v *ViewElement) ClickedAt() (int, bool) {
+	if v == nil || v.st == nil || v.st.doc == nil {
+		return 0, false
+	}
+	p, ok := v.Element.TextClicked()
+	if !ok {
+		return 0, false
+	}
+	inf, ok := v.st.elem(p.Element.ID())
+	if !ok {
+		return 0, false
+	}
+	return v.st.srcAt(inf, p.Start, false), true
+}
+
 // TextSelecting reports whether the pointer is currently dragging a text
 // selection inside the view.
 func (v *ViewElement) TextSelecting() bool {

@@ -153,8 +153,9 @@ type dropRecord struct {
 	fileMove func(Point)
 	data     *transfer.DropOptions
 	dataDrop func(transfer.Drop)
-	dataOver func(transfer.Offer, bool)
-	values   []valueTaker
+	dataOver   func(transfer.Offer, bool)
+	values     []valueTaker
+	dropEffect func(v any, o transfer.Offer) transfer.Operation
 }
 
 // valueTaker takes values of a type: a drop, its hover, or both.
@@ -182,6 +183,18 @@ func (d *drops) moved(r *dropRecord, v any, p Point, entered bool) {
 // takesValue reports whether r takes v dropped.
 func (r *dropRecord) takesValue(v any) bool {
 	return v != nil && slices.ContainsFunc(r.values, func(t valueTaker) bool { return t.drop != nil && t.takes(v) })
+}
+
+// DropEffect customizes the operation negotiated when an in-process
+// native drag carrying a local value (Element.Drag + Element.DragData)
+// hovers over or drops on an element with OnDrop. Returning transfer.None
+// declines the value so OnDataDrop or ancestor drop targets may take it.
+// Without DropEffect, local drops negotiate transfer.Copy as before.
+func (el Element) DropEffect(fn func(v any, o transfer.Offer) transfer.Operation) Element {
+	if r := el.dropTarget(); r != nil {
+		r.dropEffect = fn
+	}
+	return el
 }
 
 // dropTarget returns the element's record, made the first time.
@@ -382,7 +395,16 @@ func (d *drops) dataTarget(p Point, dd *platform.DataDragEvent) (nodeID, *dropRe
 	dd.Operation, dd.Formats = transfer.None, nil
 	return d.at(p, func(r *dropRecord) bool {
 		if dd.Local != nil && r.takesValue(dd.Local) {
-			dd.Operation = transfer.Negotiate(dd.Offer.Operations, transfer.Copy, dd.Offer.Suggested)
+			if r.dropEffect == nil {
+				dd.Operation = transfer.Negotiate(dd.Offer.Operations, transfer.Copy, dd.Offer.Suggested)
+			} else {
+				op := r.dropEffect(dd.Local, dd.Offer) & (transfer.Copy | transfer.Move)
+				if op == transfer.None {
+					dd.Operation = transfer.None
+				} else {
+					dd.Operation = transfer.Negotiate(dd.Offer.Operations, op|transfer.Copy, op)
+				}
+			}
 			if dd.Operation != transfer.None {
 				return true
 			}
