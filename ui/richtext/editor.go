@@ -6,6 +6,7 @@ import (
 
 	"github.com/egoist/mygo/internal/text"
 	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/transfer"
 	"github.com/egoist/mygo/ui"
 )
 
@@ -38,6 +39,11 @@ type EditorOptions struct {
 	// link in a popover and sets it with Document.SetLink. Without it,
 	// ⌘K links a selected URL to itself.
 	OnLinkCommand func()
+	// OnPaste is asked first when files or a picture are pasted (⌘V,
+	// Ctrl+V, the Edit menu; not Paste and Match Style): clip holds the
+	// clipboard's FileList, PNG, HTML and Text when offered, and offered
+	// lists every format available. Return true when handled.
+	OnPaste func(clip transfer.Data, offered []transfer.Format) bool
 	// TagStyle styles the runs that carry a Tag, as an app shows mentions
 	// or comments: their TextColor, Background, FontWeight, Italic,
 	// Underline, Strikethrough and Radius (of the background).
@@ -136,6 +142,8 @@ type editor struct {
 	rows  map[uint64]*paraView
 	// width is the width the rows are laid out at.
 	width float32
+	// resize is an active corner drag resizing a selected picture.
+	resize *imageResize
 
 	// The selection, as the document has it, and the caret's edge where
 	// two places are one offset; the x Up and Down keep.

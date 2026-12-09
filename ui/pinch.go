@@ -10,7 +10,8 @@ const (
 	GestureBegan     GesturePhase = GesturePhase(platform.GestureBegan)
 	GestureChanged   GesturePhase = GesturePhase(platform.GestureChanged)
 	GestureEnded     GesturePhase = GesturePhase(platform.GestureEnded)
-	GestureCancelled GesturePhase = GesturePhase(platform.GestureCancelled)
+	GestureSmart     GesturePhase = GesturePhase(platform.GestureSmart)
+	GestureCancelled GesturePhase = GesturePhase(platform.GestureEnded)
 )
 
 // Pinch is two fingers pinching or turning on a touch screen, or on a
@@ -70,7 +71,7 @@ func (el Element) OnSwipe(fn func(SwipeEvent) bool) Element {
 
 // pinch hands a pinch to the innermost element hearing pinches.
 func (e *engine) pinch(ev platform.SurfaceEvent) bool {
-	if ev.Phase == 0 && !ev.SmartZoom && (ev.Scale == 1 || ev.Scale == 0) && ev.Rotation == 0 {
+	if ev.Phase == 0 && (ev.Scale == 1 || ev.Scale == 0) && ev.Rotation == 0 {
 		// One that zooms and turns by nothing, as a touchpad tells a
 		// magnification of 0.
 		return false
@@ -89,7 +90,7 @@ func (e *engine) pinch(ev platform.SurfaceEvent) bool {
 			Scale:     float32(ev.Scale),
 			Rotation:  float32(ev.Rotation),
 			Phase:     GesturePhase(ev.Phase),
-			SmartZoom: ev.SmartZoom,
+			SmartZoom: ev.Phase == platform.GestureSmart,
 		}
 		if pn.Scale == 0 {
 			pn.Scale = 1
@@ -141,7 +142,7 @@ func (t *Tester) PinchGesture(p Point, scale float32, phase GesturePhase) {
 
 // SmartZoom sends a two-finger double-tap smart zoom at p.
 func (t *Tester) SmartZoom(p Point) {
-	t.send(platform.SurfaceEvent{Kind: platform.PointerZoom, X: float64(p.X), Y: float64(p.Y), Scale: 1, SmartZoom: true})
+	t.send(platform.SurfaceEvent{Kind: platform.PointerZoom, X: float64(p.X), Y: float64(p.Y), Scale: 1, Phase: platform.GestureSmart})
 }
 
 // ScrollGesture sends a precise touchpad scroll event with phase and momentum.

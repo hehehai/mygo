@@ -41,6 +41,15 @@ func (ed *editor) press(ev ui.PointerEvent) {
 		ed.changed()
 		return
 	}
+	if !ed.opts.ReadOnly && ev.Clicks <= 1 && ev.Mods&ui.Shift == 0 {
+		if ed.beginImageResize(ev.Window) {
+			return
+		}
+		if i, ok := ed.hitImage(ev.Window); ok {
+			ed.setSel(i, i+1, text.Downstream)
+			return
+		}
+	}
 	i, aff := ed.hit(ev.Window)
 	ed.pressAt = ev.Window
 	if ev.Clicks <= 1 && ev.Mods&ui.Shift == 0 {
@@ -91,6 +100,10 @@ func (ed *editor) menuPress(p ui.Point) {
 // drag extends the selection as the pointer moves pressed, and scrolls
 // the text while it is past the editor's top or bottom.
 func (ed *editor) drag(ev ui.PointerEvent) {
+	if ed.resize != nil {
+		ed.updateImageResize(ev.Window)
+		return
+	}
 	if !ed.dragging {
 		return
 	}
@@ -128,6 +141,10 @@ func (ed *editor) dragTo(p ui.Point) {
 
 // release ends a drag, and opens the link a click began on.
 func (ed *editor) release(ev ui.PointerEvent) {
+	if ed.resize != nil {
+		ed.finishImageResize(ev.Kind == ui.PointerCancel)
+		return
+	}
 	if !ed.dragging {
 		return
 	}

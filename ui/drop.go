@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"image"
 	"slices"
 	"time"
 
@@ -212,7 +213,7 @@ func (h *windowHost) startDataDrag(data transfer.Data, local any, options transf
 	}
 	if rgba, ok := options.Preview.(*image.RGBA); ok {
 		h.dragPreview = rgba
-		h.dragHot = options.PreviewOffset
+		h.dragHot = options.Hotspot
 		h.dragRadius = 0
 	} else {
 		h.dragPreview = nil

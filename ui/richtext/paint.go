@@ -219,6 +219,10 @@ func (ed *editor) paintObjects(p *ui.Painter, pv *paraView, l *text.Layout, x, y
 			}
 			at := rl.attachment
 			r := ui.Rect{X: x + g.X, Y: y + line.Baseline - rl.oh, W: rl.ow, H: rl.oh}
+			absIdx := ed.text.paraStart(ed.paraIndexOf(pv)) + r0 + g.Cluster
+			if ed.resize != nil && ed.resize.i == absIdx {
+				r.W, r.H = ed.resize.w, ed.resize.h
+			}
 			switch {
 			case at.Draw != nil:
 				at.Draw(p, r)
@@ -232,6 +236,9 @@ func (ed *editor) paintObjects(p *ui.Painter, pv *paraView, l *text.Layout, x, y
 					nl := ed.ts.Layout(text.Params{Text: at.Name, Style: text.Style{Family: ed.look.family, Size: ed.look.size * 0.85}, Width: max(r.W-8, 1)})
 					p.Clip(r, 4, func() { p.Text(nl, r.X+4, r.Y+(r.H-nl.Height)/2, ed.look.Muted) })
 				}
+			}
+			if at.Image != nil && !ed.opts.ReadOnly && ed.isSingleSelectedImage(absIdx) {
+				ed.paintImageHandles(p, r)
 			}
 		}
 	}

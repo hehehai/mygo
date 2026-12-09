@@ -852,7 +852,6 @@ func menuEntriesOf(items []*platform.MenuItem) []MenuEntry {
 			Enabled:   it.Enabled && it.Type != platform.MenuItemSeparator,
 			Disabled:  !it.Enabled && it.Type != platform.MenuItemSeparator,
 			Checked:   it.Checked,
-			Danger:    it.Destructive,
 			Shortcut:  it.Accelerator,
 		}
 		if it.Icon != nil {
