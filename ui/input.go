@@ -1271,6 +1271,10 @@ func (rt *engine) keyDownPhysical(mods Modifiers, key, physical Key, code KeyCod
 		return true
 	}
 	rt.observeFocus(InputEvent{Kind: InputKeyDown, Key: key, PhysicalKey: physical, Code: code, Mods: mods, Repeat: repeat})
+	if key == KeyEscape && mods == 0 && rt.tips.shown != 0 {
+		rt.tips.dismissed = rt.tips.shown
+		rt.requestFrame()
+	}
 	k := keyEvent{mods, key, repeat}
 	if key == KeyEscape && mods == 0 && rt.dragCancel() {
 		return true
@@ -1460,6 +1464,9 @@ func (rt *engine) routeKeys() {
 	}
 	chain := rt.focusChain()
 	route := func(k keyEvent, retried bool) bool {
+		if k.mods == 0 && k.key == KeyEscape && rt.tips.shown != 0 {
+			rt.tips.dismissed = rt.tips.shown
+		}
 		r := shortcutReg{mods: k.mods, key: k.key, retried: retried, repeat: k.repeat}
 		if target, found := routeKey(rt.regs, chain, k); found {
 			if slices.ContainsFunc(rt.delivered, func(d shortcutReg) bool { return d.id == target }) {

@@ -105,9 +105,9 @@ func tooltipBase(c *context, anchor *node, fn func(tip *node)) (*node, bool) {
 		if tip.attach == 0 {
 			tip.AttachTo(anchor, AnchorTop, AnchorBottom)
 		}
-		if tip.OverlayShortcut(0, KeyEscape) {
-			rt.tips.dismissed = anchor.id
-		}
+		// Escape dismisses a visible tip non-exclusively in input.go so a
+		// passive hover tooltip never swallows Esc meant for a dialog, menu,
+		// or full-screen exit underneath.
 	})
 	return tip, rt.tips.byFocus
 }

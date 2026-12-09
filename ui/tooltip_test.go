@@ -437,3 +437,31 @@ func TestTooltipHidesWithMenuByKeys(t *testing.T) {
 		}
 	}
 }
+
+func TestTooltipEscapeDoesNotSwallowOverlayShortcut(t *testing.T) {
+	escapes := 0
+	tt, now := clockTester(func(c *context) {
+		root := coreColumn(c).Key("root").Padding(40)
+		root.Children(func() {
+			coreButton(c, "Save").Label("save").Tooltip("Saves the file")
+		})
+		if root.OverlayShortcut(0, KeyEscape) {
+			escapes++
+		}
+	}, 400, 300)
+	tick := ticker(tt, now)
+	s, _ := tt.Find("save")
+	tt.Move(s.X+s.W/2, s.Y+s.H/2)
+	tick(time.Second)
+	if !tt.HasText("Saves the file") {
+		t.Fatalf("tooltip did not show: texts %q", tt.Texts())
+	}
+	tt.Key(0, KeyEscape)
+	if tt.HasText("Saves the file") {
+		t.Error("tooltip still shown after Escape")
+	}
+	if escapes != 1 {
+		t.Errorf("root OverlayShortcut(Escape) count = %d, want 1", escapes)
+	}
+}
+
