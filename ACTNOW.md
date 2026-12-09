@@ -43,3 +43,31 @@ Base: upstream `v1.0.0-beta.9` (`a2ee2441a`). This branch ports ActNow's fork pa
 - `1b8431e5`: `ui: Theme.DialogRadius, PopupRadius, ToastRadius, TooltipRadius and TitleWeight` (1.0 `Theme` + `style` integration across Dialog, AlertDialog, Popover, PreviewCard, Menu, Select, Combobox, Toast, Tooltip, SidebarSection, Table, Tabs, Fieldset, Calendar)
 - `3cb6aca5`: `ui: Content.FontSmoothing` and `Tester.SetFontSmoothing` (per-window Flat glyph shade for floating HUDs in VoxtMini & Auralink)
 - `c9052e8a`: `ui: AccessInfo.Parent, Depth and Pressable` (accessibility tree structure & pressable state for Pik/Act/Inboxly/HereNow a11y tests)
+
+### Phase 3: P1/P2 Inboxly & Refto (Act) Full UI & Platform Extensions (`feat/mygo-v1-full`)
+
+- **Security & Infra**:
+  - `markdown/parser`: bound empty cells padded in wide tables (`TestTablePaddingBounded`)
+  - `mygo.SetSystemGuard` + `internal/sysguard` + `ui/window.go` guarded clipboard (`TestSystemGuard`, `TestSystemGuardClipboard`)
+  - `ui.SetTextureBudget` / `CurrentTextureBudget` + `internal/gpu/budget.go` + `internal/gpu/metal/budget.go` (`TestImageBudget*`, `TestTextureBudget`)
+  - `ui.SetLowLatency` + `internal/gpu/metal/latency.go` (`TestSetLowLatency`, `TestLowLatency`)
+  - `ui.RegisterFontVariation` + `internal/text` Core Text variable font axis registration (`TestRegisterFontVariation*`)
+- **Theme, Layout, Cursor, Accessibility & Sidebar**:
+  - `Theme.SetAccentFill` / `AccentFill()` + `style.Palette.AccentFill` across `AccentText`-paired controls (`TestAccentFill`)
+  - `Theme.TooltipRest`, `TooltipFadeIn`, `TooltipFadeOut` (`TestTooltipRest`)
+  - Reactive `Context.PixelScale()`, `Context.AccessibilityActive()`, `Tester.AccessibilityOn()` (`TestPixelScaleAndAccessibilityActive`)
+  - `Element.AlignFirstLines()` (generalized `formRow`) & `Element.CursorImage(*ImageCursor)` + `NewImageCursor` + `platform.ImageCursorSurface` + macOS `NSCursor` (`TestAlignFirstLinesAndCursorImage`)
+  - `Element.Expandable` / `Element.OnExpand` & `SidebarItem.ExtendsChoice` (`TestSidebarExtendsChoiceAndExpandable`)
+- **Menus & Context Menus**:
+  - `mygo.NewMenuIconSymbol` (SF Symbols), `mygo.NewMenuIconScaled` (Retina scaled PNG), tidy stray separators/empty submenus, `ui.SetMenuLabels`, `Element.OpenContextMenu`, `MenuItem.Command`, `ui.MenuEntry` + `Tester.MenuTree` (`TestMenuIconSymbolAndScaled`, `TestMenuExtensions`, `TestMenuItemCommand`)
+- **Touchpad Gestures, WebView Sharing & Windows Precision Touchpad**:
+  - `ui.GesturePhase`, `Pinch.Phase`, `Pinch.SmartZoom`, `ScrollEvent.Phase`, `SwipeEvent`, `Element.OnSwipe`, `Tester.PinchGesture`/`SmartZoom`/`ScrollGesture`/`Swipe` (`TestGesturePhasesAndSwipe`)
+  - `WebView.SetGestures`, `WebView.SetPDFControls`, `internal/wheelroute`, `internal/pdffit`, macOS `webview_gestures.go`/`webview_pdfhud.go`, whole-point WebView page sizing
+  - Windows sticky precise touchpad scroll & synthetic pinch phases (`internal/windows/wheel_state.go`)
+- **Promised Files & Custom Drag Previews**:
+  - `transfer.PromisedFiles`, `internal/promised`, macOS `surface_promise.go`, Finder ⌘-drag generic operation
+  - `transfer.DragOptions.LocalOperations`/`Previews`/`PreviewFrom`, `internal/raster.MaskRoundedRect`, `Context.DataDrag()`, `Context.ScaleDataDrag(scale)` (`TestDataDragInfoAndScale`)
+- **Rich Text & Markdown Reader**:
+  - `ui/richtext`: `EditorOptions.OnPaste`, `Document.AttachmentRect`, click-to-select & corner-drag picture resizing (`TestPasteHook`, `TestImageResizeAndAttachmentRect`)
+  - `ui/markdown`: reactive `Options.Highlights` (marked passages), `Options.ContextMenu`, `(*ViewElement).SelectionRange`, `ScrollToSource`, `TextSelecting` (`TestHighlightsAndSelectionRange`)
+
