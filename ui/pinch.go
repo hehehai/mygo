@@ -2,6 +2,17 @@ package ui
 
 import "github.com/egoist/mygo/internal/platform"
 
+// GesturePhase is where a touchpad gesture is in its lifecycle.
+type GesturePhase uint8
+
+const (
+	GestureNone      GesturePhase = GesturePhase(platform.GestureNone)
+	GestureBegan     GesturePhase = GesturePhase(platform.GestureBegan)
+	GestureChanged   GesturePhase = GesturePhase(platform.GestureChanged)
+	GestureEnded     GesturePhase = GesturePhase(platform.GestureEnded)
+	GestureCancelled GesturePhase = GesturePhase(platform.GestureCancelled)
+)
+
 // Pinch is two fingers pinching or turning on a touch screen, or on a
 // touchpad (Element.OnPinch).
 type Pinch struct {
@@ -11,6 +22,21 @@ type Pinch struct {
 	// above 1 apart, below together. Rotation is how far they turned it
 	// since, in radians clockwise, where the system tells.
 	Scale, Rotation float32
+	// Phase is the touchpad gesture phase (GestureBegan..GestureCancelled),
+	// or GestureNone when not reported.
+	Phase GesturePhase
+	// SmartZoom reports a touchpad two-finger double-tap smart zoom.
+	SmartZoom bool
+}
+
+// SwipeEvent is a touchpad swipe gesture over an element (Element.OnSwipe).
+type SwipeEvent struct {
+	// X and Y are where the pointer is, in the element's box.
+	X, Y float32
+	// DX is 1 when fingers swiped left (forward) or -1 right (back);
+	// DY is 1 up or -1 down.
+	DX, DY float32
+	Mods   Modifiers
 }
 
 // OnPinch runs fn as two fingers pinch or turn on the element, or on an
@@ -28,9 +54,23 @@ func (el Element) OnPinch(fn func(Pinch)) Element {
 	return el
 }
 
+// OnSwipe runs fn when a touchpad swipe occurs over the element (or inside
+// it). Return true if handled to prevent bubbling or browser back/forward.
+func (el Element) OnSwipe(fn func(SwipeEvent) bool) Element {
+	id := el.node()
+	if id == 0 {
+		return el
+	}
+	e := el.c.e
+	e.touchOf(id).onSwipe = fn
+	e.n(id).flags |= flagHovers
+	e.on(platform.PointerSwipe, e.swipe)
+	return el
+}
+
 // pinch hands a pinch to the innermost element hearing pinches.
 func (e *engine) pinch(ev platform.SurfaceEvent) bool {
-	if (ev.Scale == 1 || ev.Scale == 0) && ev.Rotation == 0 {
+	if ev.Phase == 0 && !ev.SmartZoom && (ev.Scale == 1 || ev.Scale == 0) && ev.Rotation == 0 {
 		// One that zooms and turns by nothing, as a touchpad tells a
 		// magnification of 0.
 		return false
@@ -43,7 +83,14 @@ func (e *engine) pinch(ev platform.SurfaceEvent) bool {
 		}
 		r := e.absRect(id)
 		at := e.unpose(id, p)
-		pn := Pinch{X: at.X - r.X, Y: at.Y - r.Y, Scale: float32(ev.Scale), Rotation: float32(ev.Rotation)}
+		pn := Pinch{
+			X:         at.X - r.X,
+			Y:         at.Y - r.Y,
+			Scale:     float32(ev.Scale),
+			Rotation:  float32(ev.Rotation),
+			Phase:     GesturePhase(ev.Phase),
+			SmartZoom: ev.SmartZoom,
+		}
 		if pn.Scale == 0 {
 			pn.Scale = 1
 		}
@@ -54,7 +101,62 @@ func (e *engine) pinch(ev platform.SurfaceEvent) bool {
 	return false
 }
 
+// swipe hands a touchpad swipe to the innermost element hearing swipes
+// whose handler returns true.
+func (e *engine) swipe(ev platform.SurfaceEvent) bool {
+	p := evPoint(ev)
+	for id := e.deepHit(p); id != 0; id = e.n(id).parent {
+		xe := e.ext[id]
+		if xe == nil || xe.touch == nil || xe.touch.onSwipe == nil || e.n(id).flags&flagDisabled != 0 {
+			continue
+		}
+		r := e.absRect(id)
+		at := e.unpose(id, p)
+		sw := SwipeEvent{
+			X:    at.X - r.X,
+			Y:    at.Y - r.Y,
+			DX:   float32(ev.DX),
+			DY:   float32(ev.DY),
+			Mods: Modifiers(ev.Mods),
+		}
+		fn := xe.touch.onSwipe
+		var took bool
+		e.handle(func() { took = fn(sw) })
+		if took {
+			return true
+		}
+	}
+	return false
+}
+
 // Pinch pinches by scale at p, as two fingers or a touchpad do.
 func (t *Tester) Pinch(p Point, scale float32) {
 	t.send(platform.SurfaceEvent{Kind: platform.PointerZoom, X: float64(p.X), Y: float64(p.Y), Scale: float64(scale)})
+}
+
+// PinchGesture sends a pinch event with an explicit gesture phase at p.
+func (t *Tester) PinchGesture(p Point, scale float32, phase GesturePhase) {
+	t.send(platform.SurfaceEvent{Kind: platform.PointerZoom, X: float64(p.X), Y: float64(p.Y), Scale: float64(scale), Phase: platform.GesturePhase(phase)})
+}
+
+// SmartZoom sends a two-finger double-tap smart zoom at p.
+func (t *Tester) SmartZoom(p Point) {
+	t.send(platform.SurfaceEvent{Kind: platform.PointerZoom, X: float64(p.X), Y: float64(p.Y), Scale: 1, SmartZoom: true})
+}
+
+// ScrollGesture sends a precise touchpad scroll event with phase and momentum.
+func (t *Tester) ScrollGesture(p Point, dx, dy float32, phase GesturePhase, momentum bool) {
+	t.send(platform.SurfaceEvent{
+		Kind: platform.PointerScroll, X: float64(p.X), Y: float64(p.Y),
+		DX: float64(dx), DY: float64(dy), Precise: true, Momentum: momentum,
+		Phase: platform.GesturePhase(phase),
+	})
+}
+
+// Swipe sends a touchpad swipe event at p and reports whether the view took it.
+func (t *Tester) Swipe(p Point, dx, dy float32) bool {
+	return t.e.event(platform.SurfaceEvent{
+		Kind: platform.PointerSwipe, X: float64(p.X), Y: float64(p.Y),
+		DX: float64(dx), DY: float64(dy),
+	})
 }

@@ -100,6 +100,7 @@ type touchExt struct {
 	// onPinch hears two fingers pinch (OnPinch).
 	drags   panAxes
 	onPinch func(Pinch)
+	onSwipe func(SwipeEvent) bool
 	// refreshing and onRefresh are a pull to refresh's (PullToRefresh).
 	refreshing *Signal[bool]
 	onRefresh  func()

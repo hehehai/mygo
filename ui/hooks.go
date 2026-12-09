@@ -439,6 +439,7 @@ type ScrollEvent struct {
 	// scrolling a touchpad keeps on with after the fingers left it.
 	DX, DY            float32
 	Precise, Momentum bool
+	Phase             GesturePhase
 	Mods              Modifiers
 }
 
