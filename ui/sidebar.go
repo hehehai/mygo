@@ -64,10 +64,11 @@ func (s *sidebarState) activeNode() nodeID {
 
 // sidebarItem is an item's: its ID, its label and how deep it is.
 type sidebarItem struct {
-	id, label string
-	level     int
-	sb        *sidebarState
-	entry     bool
+	id, label     string
+	level         int
+	sb            *sidebarState
+	entry         bool
+	extendsChoice bool
 }
 
 // accessFocus chooses the item, assistive technology focusing it, as the
@@ -308,7 +309,12 @@ func SidebarItem(id string, icon *SVG, label string) Element {
 	chosen := func() bool { return false }
 	if sb != nil {
 		chosen = func() bool { return sb.sel.Is(id) }
-		el.OnClick(func() { setByUser(e, sb.id, sb.selected, id) })
+		el.OnClick(func() {
+			if it.extendsChoice && e.mods&(Cmd|Shift) != 0 {
+				return
+			}
+			setByUser(e, sb.id, sb.selected, id)
+		})
 		el.Checked(chosen)
 		el.Style(style.Dynamic(func() style.Attr {
 			if !sb.sel.Is(id) {
@@ -331,6 +337,22 @@ func SidebarItem(id string, icon *SVG, label string) Element {
 		}
 		Text(label).Style(style.Grow(1), style.SingleLine(true))
 	})
+	return el
+}
+
+// ExtendsChoice marks a SidebarItem so that Cmd- or Shift-clicks do not
+// replace the sidebar's selected item; the app's own OnClick handler still
+// runs and can extend a multi-selection.
+func (el Element) ExtendsChoice() Element {
+	id := el.node()
+	if id == 0 {
+		return el
+	}
+	if x := el.c.e.ext[id]; x != nil {
+		if it, ok := x.widget.(*sidebarItem); ok {
+			it.extendsChoice = true
+		}
+	}
 	return el
 }
 

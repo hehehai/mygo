@@ -163,6 +163,8 @@ type nodeExt struct {
 
 	// cursorImg is a custom image cursor set via Element.CursorImage.
 	cursorImg *ImageCursor
+	// onExpand handles assistive technology expand/collapse actions.
+	onExpand func(open bool)
 
 	label string
 	// labelBy counts the node's Label calls: a binding of one sets the

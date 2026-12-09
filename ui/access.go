@@ -897,6 +897,10 @@ func (e *engine) accessAction(ev platform.SurfaceEvent) {
 			e.handle(func() { ex.accessExpand(open) })
 			return
 		}
+		if x.onExpand != nil {
+			e.handle(func() { x.onExpand(open) })
+			return
+		}
 		if e.activate(id) || x.role != platform.RoleTreeItem {
 			return
 		}

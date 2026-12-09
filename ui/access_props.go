@@ -216,6 +216,31 @@ func (el Element) Expanded[V BoolValue](v V) Element {
 	return stateBound(el, platform.AccessExpanded, v)
 }
 
+// Expandable marks the element as expandable to assistive technology
+// (ActionExpand / ActionCollapse) and binds its expanded state to v.
+// Use OnExpand to handle assistive technology requests to open or close it.
+func (el Element) Expandable[V BoolValue](v V) Element {
+	id := el.node()
+	if id == 0 {
+		return el
+	}
+	e := el.c.e
+	e.x(id).states |= platform.AccessExpandable
+	e.mark(id, dirtyAccess)
+	return stateBound(el, platform.AccessExpanded, v)
+}
+
+// OnExpand runs fn when assistive technology asks to expand or collapse
+// the element (AccessExpand / AccessCollapse).
+func (el Element) OnExpand(fn func(open bool)) Element {
+	id := el.node()
+	if id == 0 {
+		return el
+	}
+	el.c.e.x(id).onExpand = fn
+	return el
+}
+
 // Busy tells assistive technology that the element's content is about to
 // change while v is true, as ARIA's aria-busy: a region loading, or one
 // updated in several steps. Screen readers wait until it is no longer
