@@ -11,11 +11,11 @@ func TestPixelScaleAndAccessibilityActive(t *testing.T) {
 		Text(func() string {
 			return fmt.Sprintf("scale=%.2f a11y=%v", c.PixelScale(), c.AccessibilityActive())
 		})
-	})
+	}, 400, 200)
 	if !tt.HasText("scale=1.00 a11y=false") {
 		t.Fatalf("initial: got %q", tt.Texts())
 	}
-	tt.SetSize(800, 600, 2)
+	tt.SetScale(2)
 	if !tt.HasText("scale=2.00 a11y=false") {
 		t.Fatalf("after 2x scale: got %q", tt.Texts())
 	}
