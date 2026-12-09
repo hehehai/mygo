@@ -476,6 +476,9 @@ func (p *Painter) morph(id nodeID, cm *contentMotion, v float32, l *text.Layout,
 		if alpha <= 0.001 || size <= 0 {
 			return
 		}
+		if p.e.unsmoothed {
+			shade = text.Flat // Content.FontSmoothing
+		}
 		pen, base := (bx+rx)*s, (by+ry)*s
 		origin, baseline := sys.Origin(g.Font, s, pen, p.lcd()), sys.Baseline(base)
 		// Drawn near the size it shows, a quarter of an octave apart, so
