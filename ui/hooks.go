@@ -450,7 +450,11 @@ type ScrollEvent struct {
 	// view that follows the fingers and settles as they lift, as a
 	// reader turning its pages. The momentum after the lift has none.
 	Phase ScrollPhase
-	Mods  Modifiers
+	// Gesture is where the touchpad's gesture is, the glide after the
+	// fingers lifted (Momentum) included, which has phases of its own
+	// (macOS); GestureNone for a wheel or where the platform does not tell.
+	Gesture GesturePhase
+	Mods    Modifiers
 }
 
 // ScrollPhase is where a scroll is in the gesture of the fingers on a
