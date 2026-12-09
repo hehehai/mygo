@@ -50,7 +50,7 @@ var (
 	// Chosen in a collection without the focus, and with it.
 	chosenDim   = &lazyStyle{make: func() style.Attr { return style.Background(style.Palette.SurfacePressed) }}
 	chosenFocus = &lazyStyle{make: func() style.Attr {
-		return style.Of(style.Background(style.Palette.AccentFill), style.TextColor(style.Palette.AccentText))
+		return style.Of(style.Background(style.Palette.Accent), style.TextColor(style.Palette.AccentText))
 	}}
 )
 

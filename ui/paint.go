@@ -696,7 +696,7 @@ func (p *Painter) paintSelf(id nodeID, x, y float32, childPrev, start [3]int32, 
 	}
 	// Only elements with children, text, or custom drawing read p.under / p.opaque.
 	if n.first != 0 || n.kind == kindText || xe != nil && (xe.draw != nil || xe.drawOver != nil) {
-		if bg := e.theme.shown(st.Background); bg.A > 0 && st.Gradient == nil && (xe == nil || xe.material == nil) {
+		if bg := e.theme.shown(bgColorOf(st)); bg.A > 0 && st.Gradient == nil && (xe == nil || xe.material == nil) {
 			// Painted whole, its background covers what lies under it.
 			p.under = append(p.under, opaqueBox{box, len(p.holes), bg.A == 255 && p.opacity >= 1})
 		}
@@ -1030,12 +1030,22 @@ func (p *Painter) background(id nodeID, xe *nodeExt, box Rect, radii, pr [4]floa
 		}
 		return
 	}
-	if bg := t.shown(st.Background); bg.A > 0 || border {
+	if bg := t.shown(bgColorOf(st)); bg.A > 0 || border {
 		if !border {
 			bc = style.Color{}
 		}
 		p.fillStyled(box, pr, bg, st, bc)
 	}
+}
+
+// bgColorOf returns st.Background, substituting Palette.AccentFill when
+// Palette.Accent is paired with Palette.AccentText so Theme.SetAccentFill
+// applies to accent-filled controls without changing their style token.
+func bgColorOf(st *cstyle) style.Color {
+	if st.Background == style.Palette.Accent && st.TextColor == style.Palette.AccentText {
+		return style.Palette.AccentFill
+	}
+	return st.Background
 }
 
 // gradientBox is background for a style with a Gradient or a
@@ -1055,7 +1065,7 @@ func gradientBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *cstyle
 		}
 		return
 	case st.Gradient != nil:
-		bg := t.Resolve(st.Background)
+		bg := t.Resolve(bgColorOf(st))
 		if _, stripes := st.Gradient.(Stripes); stripes && bg.A == 0 && !st.Gradient.shows(t) ||
 			!stripes && !st.Gradient.shows(t) {
 			break
@@ -1077,7 +1087,7 @@ func gradientBox(p *Painter, xe *nodeExt, box Rect, radii [4]float32, st *cstyle
 		}
 		return
 	}
-	bg := t.Resolve(st.Background)
+	bg := t.Resolve(bgColorOf(st))
 	if st.BorderGradient != nil {
 		if bg.A > 0 {
 			p.fillRadii(box, pr, bg, 0, style.Color{})

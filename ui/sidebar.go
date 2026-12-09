@@ -24,7 +24,7 @@ func sidebarLooksOf() *sidebarLooks {
 				style.NoWrap(true), style.Hover(style.Background(style.Palette.SurfaceHover))),
 			// An item chosen: in the accent while the sidebar has the focus, in
 			// gray otherwise, as AppKit's.
-			itemChosenFocused: style.Of(style.Background(style.Palette.AccentFill), style.TextColor(style.Palette.AccentText),
+			itemChosenFocused: style.Of(style.Background(style.Palette.Accent), style.TextColor(style.Palette.AccentText),
 				style.Hover(style.Background(style.Palette.Accent))),
 			itemChosen: style.Of(style.Background(style.Palette.SurfacePressed), style.Hover(style.Background(style.Palette.SurfacePressed))),
 			badgeStyle: style.Of(style.Padding(0, 6), style.Radius(999), style.Background(style.Palette.Text.Alpha(0.1)), style.NoShrink(true), style.NoWrap(true)),
@@ -278,6 +278,19 @@ func SidebarSection(title string, open *Signal[bool], fn func()) Element {
 	return sec
 }
 
+// choose selects the item in its sidebar unless ExtendsChoice is set and
+// Cmd or Shift is held.
+func (it *sidebarItem) choose() {
+	if it.sb == nil {
+		return
+	}
+	e := it.sb.e
+	if it.extendsChoice && e.mods&(Cmd|Shift) != 0 {
+		return
+	}
+	setByUser(e, it.sb.id, it.sb.selected, it.id)
+}
+
 // SidebarItem returns an item of a Sidebar choosing id, showing label
 // after icon, nil for none. Add to it with Children, as a Badge.
 func SidebarItem(id string, icon *SVG, label string) Element {
@@ -309,12 +322,7 @@ func SidebarItem(id string, icon *SVG, label string) Element {
 	chosen := func() bool { return false }
 	if sb != nil {
 		chosen = func() bool { return sb.sel.Is(id) }
-		el.OnClick(func() {
-			if it.extendsChoice && e.mods&(Cmd|Shift) != 0 {
-				return
-			}
-			setByUser(e, sb.id, sb.selected, id)
-		})
+		el.OnClick(func() { it.choose() })
 		el.Checked(chosen)
 		el.Style(style.Dynamic(func() style.Attr {
 			if !sb.sel.Is(id) {

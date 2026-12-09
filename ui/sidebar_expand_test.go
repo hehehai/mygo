@@ -36,6 +36,8 @@ func TestSidebarExtendsChoiceAndExpandable(t *testing.T) {
 		t.Fatalf("Cmd-click ExtendsChoice: sel=%q cmdClicks=%d, want a / 1", sel.Peek(), cmdClicks)
 	}
 
+	// Clear Cmd modifier before plain click.
+	tt.send(platform.SurfaceEvent{Kind: platform.ModifiersChanged, Mods: 0})
 	// Plain click selects Folder B.
 	if err := tt.Click("Folder B"); err != nil {
 		t.Fatal(err)

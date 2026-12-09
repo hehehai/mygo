@@ -917,7 +917,7 @@ func menuSeparatorStyle() style.Attr {
 }
 
 func menuHiStyle() style.Attr {
-	return style.Of(style.Background(style.Palette.AccentFill), style.TextColor(style.Palette.AccentText))
+	return style.Of(style.Background(style.Palette.Accent), style.TextColor(style.Palette.AccentText))
 }
 
 // mutedStyle is the look of secondary text, as a menu item's subtitle,

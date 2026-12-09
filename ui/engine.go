@@ -1680,7 +1680,7 @@ func (el Element) Selected[V BoolValue](v V) Element {
 
 // selectedLook is the look of Selected: the accent while checked.
 var selectedLook = &lazyStyle{make: func() style.Attr {
-	return style.Checked(style.Background(style.Palette.AccentFill), style.TextColor(style.Palette.AccentText))
+	return style.Checked(style.Background(style.Palette.Accent), style.TextColor(style.Palette.AccentText))
 }}
 
 // OnClick runs fn when the element is clicked, or activated from the
@@ -1689,7 +1689,17 @@ var selectedLook = &lazyStyle{make: func() style.Attr {
 func (el Element) OnClick(fn func()) Element {
 	if id := el.node(); id != 0 {
 		e := el.c.e
-		e.x(id).onClick = fn
+		x := e.x(id)
+		if it, ok := x.widget.(*sidebarItem); ok && it.sb != nil {
+			x.onClick = func() {
+				it.choose()
+				if fn != nil {
+					fn()
+				}
+			}
+		} else {
+			x.onClick = fn
+		}
 		e.n(id).flags |= flagClickable
 	}
 	return el

@@ -292,7 +292,7 @@ func rangeCalendarView(c *Context, r *Signal[DateRange], rc *rangeCal) Element {
 								var a [2]style.Attr
 								switch {
 								case n == s[0] || n == s[1]:
-									a[0] = style.Of(style.Background(style.Palette.AccentFill), style.TextColor(style.Palette.AccentText))
+									a[0] = style.Of(style.Background(style.Palette.Accent), style.TextColor(style.Palette.AccentText))
 								case v.atCursor.Is(n):
 									a[0] = style.Background(style.Palette.SurfaceHover)
 								}

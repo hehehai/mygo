@@ -240,7 +240,7 @@ func (tb *TableElement[T, K]) styleCell(s *tableStrip, j int) {
 		// holds.
 		on, at = false, false
 	}
-	bg, fg := style.Palette.AccentFill, style.Palette.AccentText
+	bg, fg := style.Palette.Accent, style.Palette.AccentText
 	if !st.focus {
 		// In gray with the text's own color without the focus, as a
 		// chosen row.
