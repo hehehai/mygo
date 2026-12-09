@@ -195,6 +195,8 @@ type nodeExt struct {
 
 	// appPing holds two hashOwn slots that mergeLayers ping-pongs between.
 	appPing [2]uint32
+	// cursorImg is a custom image cursor set via Element.CursorImage.
+	cursorImg *ImageCursor
 	// labelBy counts the node's Label calls: a binding of one sets the
 	// label only while no later call has named the node.
 	labelBy uint32

@@ -52,7 +52,8 @@ type testHost struct {
 	text   *text.System
 	asked  bool
 	last   *scene.Scene
-	cursor style.CursorShape
+	cursor    style.CursorShape
+	cursorImg *ImageCursor
 	input  platform.TextInputState
 	// inputCalls counts the host's setTextInput calls.
 	inputCalls int
@@ -110,6 +111,7 @@ func (h *testHost) present(s *scene.Scene) {
 	}
 }
 func (h *testHost) setCursor(c style.CursorShape) { h.cursor = c }
+func (h *testHost) setCursorImage(c *ImageCursor) { h.cursorImg = c }
 func (h *testHost) setTextInput(t platform.TextInputState) {
 	h.inputCalls++
 	h.input = t
@@ -1097,6 +1099,10 @@ func (t *Tester) UseScreenReader() {
 	t.h.told = nil
 	t.send(platform.SurfaceEvent{Kind: platform.AccessibilityOn})
 }
+
+// CursorImage returns the image cursor currently shown by the tested
+// window, or nil if a standard cursor shape is shown.
+func (t *Tester) CursorImage() *ImageCursor { return t.h.cursorImg }
 
 // AccessibilityOn turns accessibility on for the tested window, as
 // UseScreenReader does.
