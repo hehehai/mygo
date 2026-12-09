@@ -1,6 +1,6 @@
 > **This is ActNow's maintenance fork of [egoist/mygo](https://github.com/egoist/mygo).**
 > It carries the patches ActNow's apps (Refto, Inboxly, Dicta, Pik, AudioSmith, Auralink, VoxtMini, CaptionCraft, HereNow, Paralign) need on top of an upstream release.
-> Branches: `main` is the 0.x line our apps currently build against; `feat/mygo-v1` is the 1.0 porting branch based on upstream `v1.0.0-beta.4`; `upstream` mirrors egoist/mygo's `main`. Tags are `vX.Y.Z-actnow.N` (upstream release X.Y.Z plus our patches, N-th build).
+> Branches: `main` is the 0.x line our apps currently build against; `feat/mygo-v1` is the 1.0 porting branch based on upstream `v1.0.0-beta.9`; `upstream` mirrors egoist/mygo's `main`. Tags are `vX.Y.Z-actnow.N` (upstream release X.Y.Z plus our patches, N-th build).
 > The module path stays `github.com/egoist/mygo`; apps use it with `replace github.com/egoist/mygo => github.com/hehehai/mygo vX.Y.Z-actnow.N`.
 > What the fork changes, and where each change came from: [ACTNOW.md](ACTNOW.md). MyGo is MIT-licensed; all credit for MyGo goes to its upstream authors.
 

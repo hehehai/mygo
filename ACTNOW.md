@@ -1,13 +1,13 @@
 # ActNow's changes to MyGo (1.0 port branch `feat/mygo-v1`)
 
-Base: upstream `v1.0.0-beta.4` (`12323e49`). This branch ports ActNow's fork patches from `v0.10.0-actnow.14` (`0f872e6f`) onto MyGo 1.0's retained-mode UI + Signals architecture.
+Base: upstream `v1.0.0-beta.9` (`a2ee2441a`). This branch ports ActNow's fork patches from `v0.10.0-actnow.14` (`0f872e6f`) onto MyGo 1.0's retained-mode UI + Signals architecture.
 
-> Status: Phase 1 (all non-UI platform, updater, CLI, render, scene, GPU/Metal patches) and Phase 2 (P0 shared UI patches: `PanelKeyboard`, `SetVibrancyStyle`, `SidebarEntry`, `Theme` radii & `TitleWeight`) are ported and verified. P1/P2 app-specific UI patches (Refto 20+ items, Inboxly 4 items) are intentionally deferred until upstream `v1.0.0` GA stabilizes.
+> Status: Phase 1 (all non-UI platform, updater, CLI, render, scene, GPU/Metal patches) and Phase 2 (P0 shared UI patches: `PanelKeyboard`, `SetVibrancyStyle`, `SidebarEntry`, `Theme` radii & `TitleWeight`, `Content.FontSmoothing` & `Tester.SetFontSmoothing`, `AccessInfo.Parent/Depth/Pressable`) are ported and verified. P1/P2 app-specific UI patches (Refto 20+ items, Inboxly 4 items) are intentionally deferred until upstream `v1.0.0` GA stabilizes.
 
 ## Sync with upstream
 
     git fetch upstream --tags
-    git rebase --onto <new upstream tag> v1.0.0-beta.4 feat/mygo-v1
+    git rebase --onto <new upstream tag> v1.0.0-beta.9 feat/mygo-v1
 
 ## Upstream 1.0 Absorbed / Replaced Patches (Skipped)
 
@@ -21,6 +21,7 @@ Base: upstream `v1.0.0-beta.4` (`12323e49`). This branch ports ActNow's fork pat
 | `640d3e5a` (`GestureNone` zoom bubble) | `ui`: bubble `GestureNone` `InputZoom` | Absorbed upstream; Windows sticky precise touchpad scroll & synthetic pinch phases deferred to P1 |
 | `2da0867c` | `text, ui`: `Recorder` text engine reuse | Replaced by upstream #2923 (`runtime.AddCleanup` font cleanup) |
 | `3d4bdb2a` | `ui`: single-line input text/placeholder clip | Absorbed upstream (`ClipInset` / 0.11.1 + 1.0) |
+| `4d5250a4` (`ScrollWith`/`WheelWith` part) | `ui`: `Tester.ScrollWith` / `WheelWith` | Replaced by upstream 1.0 `Tester.Wheel(p, dx, dy, precise, mods)` & `HoldModifiers` |
 
 ## Ported Changes on `feat/mygo-v1`
 
@@ -40,3 +41,5 @@ Base: upstream `v1.0.0-beta.4` (`12323e49`). This branch ports ActNow's fork pat
 - `50ce1564`: `window: SetVibrancyStyle` (macOS shaped vibrancy + `WindowSyncedSurface` Metal frame sync)
 - `5e898f7e`: `ui: SidebarEntry` (1.0 `kindGroup` virtual sidebar entry for keyboard navigation & type-ahead)
 - `1b8431e5`: `ui: Theme.DialogRadius, PopupRadius, ToastRadius, TooltipRadius and TitleWeight` (1.0 `Theme` + `style` integration across Dialog, AlertDialog, Popover, PreviewCard, Menu, Select, Combobox, Toast, Tooltip, SidebarSection, Table, Tabs, Fieldset, Calendar)
+- `3cb6aca5`: `ui: Content.FontSmoothing` and `Tester.SetFontSmoothing` (per-window Flat glyph shade for floating HUDs in VoxtMini & Auralink)
+- `c9052e8a`: `ui: AccessInfo.Parent, Depth and Pressable` (accessibility tree structure & pressable state for Pik/Act/Inboxly/HereNow a11y tests)
