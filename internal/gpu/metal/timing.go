@@ -52,6 +52,7 @@ func (r *Renderer) upload(w, h int, pix []byte) (tex id) {
 // timeUpload runs fn, an upload of n bytes, counting it.
 func (r *Renderer) timeUpload(n int, fn func()) {
 	r.tm.uploads++
+	r.img.uploads++
 	if !metalTiming {
 		fn()
 		return
