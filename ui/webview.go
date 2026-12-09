@@ -401,6 +401,13 @@ func (w *webViews) place() {
 			return Rect{round(r.X*s) / s, round(r.Y*s) / s, round((r.X+r.W)*s)/s - round(r.X*s)/s, round((r.Y+r.H)*s)/s - round(r.Y*s)/s}
 		}
 		b, clip = px(b), px(clip)
+		// WebKit lays a page out in whole points: round layout width/height
+		// up to whole points and scale frame accordingly; clip stays the hole.
+		whole := func(v float32) float32 { return float32(math.Ceil(float64(v - 1e-3))) }
+		if ww, wh := whole(lw), whole(lh); (ww != lw || wh != lh) && lw > 0 && lh > 0 {
+			b.W, b.H = b.W*ww/lw, b.H*wh/lh
+			lw, lh = ww, wh
+		}
 		p := platform.WebViewPlacement{WebView: n, Frame: rectF(b), Clip: rectF(clip),
 			Width: float64(lw), Height: float64(lh), Opacity: float64(we.opacity)}
 		for i, r := range e.holeRadii(we.id, e.absRect(we.id), s) {
