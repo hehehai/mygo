@@ -529,6 +529,9 @@ func (ed *editor) editCommand(name string) bool {
 func (ed *editor) paste(matchStyle bool) {
 	defer ed.doc.naming("paste")()
 	cb := ed.c.Clipboard()
+	if !matchStyle && ed.opts.OnPaste != nil && ed.pasteHook(cb) {
+		return
+	}
 	var t Text
 	ok := false
 	if !matchStyle {

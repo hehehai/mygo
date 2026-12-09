@@ -5,6 +5,7 @@ import (
 	"math"
 
 	"github.com/egoist/mygo/internal/raster"
+	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/transfer"
 )
 
@@ -108,7 +109,8 @@ func scalePreviewImage(src *image.RGBA, hot image.Point, radius, scale float64) 
 		}
 	}
 	if radius > 0 {
-		raster.MaskRounded(dst, float32(radius*scale))
+		r := float32(radius * scale)
+		raster.MaskRoundedRect(dst, scene.Rect{W: float32(dw), H: float32(dh)}, [4]float32{r, r, r, r}, true)
 	}
 	nh := image.Point{
 		X: int(math.Round(float64(hot.X) * scale)),
