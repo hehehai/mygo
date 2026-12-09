@@ -38,6 +38,14 @@ type AccessInfo struct {
 	// where a scroll container or a clip hides it, or the window's edges
 	// cut it. Bounds is what shows of it.
 	UnclippedBounds Rect
+
+	// Parent is the index of the element's parent in what AccessAll
+	// returns (a parent comes before its children), -1 at the top, and
+	// Depth how deep the element is in the tree, 0 at the top.
+	Parent, Depth int
+	// Pressable is set on an element assistive technology can press, as
+	// a button, a link or a check box.
+	Pressable bool
 	// Checked is set on a check box, switch, radio button or menu item
 	// that is on, and on a toggle button pressed; Mixed in its place on
 	// one partly on.
@@ -142,9 +150,10 @@ func (t *Tester) AccessByRole(r AccessRole, name string) (AccessInfo, bool) {
 //	}
 func (t *Tester) AccessAll() []AccessInfo {
 	tree, shown := t.accessShown()
+	depths := accessDepths(tree)
 	all := make([]AccessInfo, len(tree.Nodes))
 	for i := range tree.Nodes {
-		all[i] = t.accessInfoAt(tree, shown, i)
+		all[i] = t.accessInfoAt(tree, shown, depths, i)
 	}
 	return all
 }
@@ -153,12 +162,23 @@ func (t *Tester) AccessAll() []AccessInfo {
 // takes.
 func (t *Tester) accessFind(match func(n *platform.AccessNode) bool) (AccessInfo, bool) {
 	tree, shown := t.accessShown()
+	depths := accessDepths(tree)
 	for i := range tree.Nodes {
 		if match(&tree.Nodes[i]) {
-			return t.accessInfoAt(tree, shown, i), true
+			return t.accessInfoAt(tree, shown, depths, i), true
 		}
 	}
 	return AccessInfo{}, false
+}
+
+func accessDepths(tree *platform.AccessTree) []int {
+	depth := make([]int, len(tree.Nodes))
+	for i := range tree.Nodes {
+		if p := tree.Nodes[i].Parent; p >= 0 && p < i {
+			depth[i] = depth[p] + 1
+		}
+	}
+	return depth
 }
 
 // accessShown returns the tree assistive technology reads, and what
@@ -172,9 +192,9 @@ func (t *Tester) accessShown() (*platform.AccessTree, []Rect) {
 }
 
 // accessInfoAt describes node i of tree, with shown, what shows of each
-// node (accessShown), as its Bounds.
-func (t *Tester) accessInfoAt(tree *platform.AccessTree, shown []Rect, i int) AccessInfo {
-	a := accessInfo(tree, &tree.Nodes[i])
+// node (accessShown), as its Bounds, and depths, each node's depth.
+func (t *Tester) accessInfoAt(tree *platform.AccessTree, shown []Rect, depths []int, i int) AccessInfo {
+	a := accessInfo(tree, &tree.Nodes[i], depths[i])
 	a.UnclippedBounds = t.e.windowRect(a.Bounds)
 	a.Bounds = shown[i]
 	for _, l := range tree.Nodes[i].LineBoxes {
@@ -185,8 +205,8 @@ func (t *Tester) accessInfoAt(tree *platform.AccessTree, shown []Rect, i int) Ac
 	return a
 }
 
-// accessInfo describes n, a node of tree.
-func accessInfo(tree *platform.AccessTree, n *platform.AccessNode) AccessInfo {
+// accessInfo describes n, a node of tree, at depth in the tree.
+func accessInfo(tree *platform.AccessTree, n *platform.AccessNode, depth int) AccessInfo {
 	s := n.States
 	on := func(st platform.AccessStates) bool { return s&st != 0 }
 	names := func(ids []uint64) []string {
@@ -228,6 +248,8 @@ func accessInfo(tree *platform.AccessTree, n *platform.AccessNode) AccessInfo {
 		Role: n.Role, Name: n.Label, Value: n.Value, Description: n.Description, Placeholder: n.Placeholder,
 		RoleDescription: n.RoleDescription,
 		Bounds:          Rect{float32(b.X), float32(b.Y), float32(b.W), float32(b.H)},
+		Parent:          n.Parent, Depth: depth,
+		Pressable:       n.Actions&platform.ActionPress != 0,
 		Checked:         on(platform.AccessChecked) && !chosen, Mixed: on(platform.AccessMixed),
 		Expanded: on(platform.AccessExpanded), Expandable: on(platform.AccessExpandable),
 		Selected: on(platform.AccessSelected) || chosen, Selectable: on(platform.AccessSelectable),
