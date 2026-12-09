@@ -818,6 +818,55 @@ func (t *Tester) holdsFocus(id nodeID) bool {
 	return id != 0 && id == t.e.focused
 }
 
+// MenuEntry describes an item in a menu shown by Tester.MenuTree.
+type MenuEntry struct {
+	Label     string
+	Separator bool
+	Enabled   bool
+	Disabled  bool
+	Checked   bool
+	Danger    bool
+	Shortcut  string
+	Symbol    string
+	Image     []byte
+	Template  bool
+	Submenu   []MenuEntry
+}
+
+// MenuTree returns the full tree of the system's menu currently showing,
+// including submenus, icons, shortcuts and states, or nil while none shows.
+func (t *Tester) MenuTree() []MenuEntry {
+	if t.h.menu == nil {
+		return nil
+	}
+	return menuEntriesOf(t.h.menu.Items)
+}
+
+func menuEntriesOf(items []*platform.MenuItem) []MenuEntry {
+	out := make([]MenuEntry, 0, len(items))
+	for _, it := range items {
+		e := MenuEntry{
+			Label:     it.Label,
+			Separator: it.Type == platform.MenuItemSeparator,
+			Enabled:   it.Enabled && it.Type != platform.MenuItemSeparator,
+			Disabled:  !it.Enabled && it.Type != platform.MenuItemSeparator,
+			Checked:   it.Checked,
+			Danger:    it.Destructive,
+			Shortcut:  it.Accelerator,
+		}
+		if it.Icon != nil {
+			e.Symbol = it.Icon.Symbol
+			e.Image = it.Icon.PNG
+			e.Template = it.Icon.Template
+		}
+		if it.Submenu != nil {
+			e.Submenu = menuEntriesOf(it.Submenu.Items)
+		}
+		out = append(out, e)
+	}
+	return out
+}
+
 // Menu returns the labels of the items of the system's menu showing, "-"
 // for separators, or nil while none shows.
 func (t *Tester) Menu() []string {

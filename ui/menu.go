@@ -77,14 +77,87 @@ type MenuItem struct {
 	content                            func(MenuItemContent)
 	id                                 string
 	onHighlight                        func(on bool)
-	// command is the editing command the item does (EditItems).
+	// command is the editing command the item does (EditItems / Command).
 	command string
+	menu    *Menu
+}
+
+var menuLabels struct {
+	sync.RWMutex
+	fn func(string) string
+}
+
+// SetMenuLabels sets a function every label of a view's menus passes
+// through (for localization or formatting). nil clears it.
+func SetMenuLabels(fn func(string) string) {
+	menuLabels.Lock()
+	menuLabels.fn = fn
+	menuLabels.Unlock()
+}
+
+func translateMenuLabel(s string) string {
+	if s == "" {
+		return s
+	}
+	menuLabels.RLock()
+	fn := menuLabels.fn
+	menuLabels.RUnlock()
+	if fn != nil {
+		return fn(s)
+	}
+	return s
 }
 
 func (m *Menu) add(label string, kind platform.MenuItemType) *MenuItem {
-	it := &MenuItem{label: label, kind: kind}
+	it := &MenuItem{label: translateMenuLabel(label), kind: kind, menu: m}
 	m.items = append(m.items, it)
 	return it
+}
+
+// Command wires the item to an editing command ("cut", "copy", "paste",
+// "selectAll", "undo", "redo", "delete") on the text the menu opened on:
+// it disables the item when the command cannot act now and runs it when
+// clicked.
+func (it *MenuItem) Command(name string) *MenuItem {
+	it.command = name
+	if it.menu == nil {
+		return it
+	}
+	cm, _, _ := it.menu.textCommander()
+	if cm == nil {
+		it.disabled = true
+		return it
+	}
+	it.disabled = !cm.Command(name, false)
+	it.onClick = func() { cm.Command(name, true) }
+	return it
+}
+
+// tidy removes leading, trailing and consecutive separators, and empty
+// submenus, recursively.
+func (m *Menu) tidy() {
+	if m == nil {
+		return
+	}
+	out := m.items[:0]
+	for _, it := range m.items {
+		if it.kind == platform.MenuItemSubmenu {
+			it.sub.tidy()
+			if it.sub == nil || len(it.sub.items) == 0 {
+				continue
+			}
+		}
+		if it.kind == platform.MenuItemSeparator {
+			if len(out) == 0 || out[len(out)-1].kind == platform.MenuItemSeparator {
+				continue
+			}
+		}
+		out = append(out, it)
+	}
+	for len(out) > 0 && out[len(out)-1].kind == platform.MenuItemSeparator {
+		out = out[:len(out)-1]
+	}
+	m.items = out
 }
 
 // Item adds an item showing label.
@@ -361,6 +434,7 @@ func (it *MenuItem) reached() bool {
 // platformMenu returns the menu as the system's menus take it, its items
 // numbered in byID.
 func (m *Menu) platformMenu(byID *[]*MenuItem) *platform.Menu {
+	m.tidy()
 	pm := &platform.Menu{}
 	for _, it := range m.items {
 		*byID = append(*byID, it)
@@ -409,6 +483,18 @@ func (c *Context) SetMenuPresentation(p MenuPresentation) {
 // menus of its own.
 func (el Element) ContextMenu(build func(m *Menu)) Element {
 	return el.menuTrigger(build, false, false)
+}
+
+// OpenContextMenu opens the element's ContextMenu (or PopoverMenu) from
+// code at window point at. Does nothing if the element has no context menu.
+func (el Element) OpenContextMenu(at Point) {
+	id := el.node()
+	if id == 0 {
+		return
+	}
+	if x := el.c.e.ext[id]; x != nil && x.onMenu != nil {
+		x.onMenu(at, false)
+	}
 }
 
 // PopoverMenu gives the element a context menu drawn in the window, with
