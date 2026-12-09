@@ -9,8 +9,10 @@ import (
 	"github.com/egoist/mygo/internal/raster"
 	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/internal/surface"
+	"github.com/egoist/mygo/internal/sysguard"
 	"github.com/egoist/mygo/internal/text"
 	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/transfer"
 )
 
 // Content is a user interface for a window, the value of
@@ -401,7 +403,41 @@ func (h *windowHost) clipboard() clipboard {
 	if h.conn.Clipboard == nil {
 		return nil
 	}
-	return h.conn.Clipboard
+	return guardedClipboard{Clipboard: h.conn.Clipboard, post: h.post}
+}
+
+type guardedClipboard struct {
+	platform.Clipboard
+	post func(func())
+}
+
+func (g guardedClipboard) WriteText(s string) {
+	if !sysguard.Allows(sysguard.Clipboard, "") {
+		return
+	}
+	g.Clipboard.WriteText(s)
+}
+func (g guardedClipboard) WriteData(data transfer.Data, concealed bool, released func()) error {
+	if !sysguard.Allows(sysguard.Clipboard, "") {
+		return sysguard.ErrGuarded
+	}
+	return g.Clipboard.WriteData(data, concealed, released)
+}
+func (g guardedClipboard) WriteTextThen(s string, done func(error)) {
+	if !sysguard.Allows(sysguard.Clipboard, "") {
+		if done != nil {
+			g.post(func() { done(sysguard.ErrGuarded) })
+		}
+		return
+	}
+	if later, ok := g.Clipboard.(platform.LaterClipboard); ok {
+		later.WriteTextThen(s, done)
+		return
+	}
+	err := g.Clipboard.WriteData(transfer.TextData(s), false, nil)
+	if done != nil {
+		g.post(func() { done(err) })
+	}
 }
 
 func (h *windowHost) now() time.Time { return time.Now() }
