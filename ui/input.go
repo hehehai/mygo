@@ -123,12 +123,26 @@ func Shortcut(mods Modifiers, key Key, fn func()) {
 }
 
 // shortcutWhen is Shortcut taking the key only while when reports true.
+// stableParent returns the parent node that survives a Dynamic rebuild:
+// while (*dynamic).run builds into its temporary staging group e.building,
+// long-lived registrations (shortcuts, layers) belong to e.replacing
+// instead, because e.building is removed once its children move to
+// e.replacing and its nodeID may later be recycled (e.g. into a hidden
+// route page).
+func (c *Context) stableParent() nodeID {
+	at := c.parent
+	if at != 0 && at == c.e.building && c.e.replacing != 0 {
+		return c.e.replacing
+	}
+	return at
+}
+
 func shortcutWhen(c *Context, mods Modifiers, key Key, when func() bool, fn func()) *shortcut {
 	if c.parent == 0 {
 		panic(madeOutside())
 	}
 	e := c.e
-	s := &shortcut{mods: mods, key: key, fn: fn, at: c.parent, when: when}
+	s := &shortcut{mods: mods, key: key, fn: fn, at: c.stableParent(), when: when}
 	e.shortcuts = append(e.shortcuts, s)
 	reactive.OnCleanup(func() {
 		for i, o := range e.shortcuts {

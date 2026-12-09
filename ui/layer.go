@@ -258,7 +258,8 @@ func (e *engine) popLayer(l *layer) {
 func (c *Context) showLayer(show func() bool, l *layer, fn func(root Element)) {
 	e := c.e
 	if l.from == 0 && c.parent != 0 {
-		l.from, l.fromGen = c.parent, e.n(c.parent).gen
+		p := c.stableParent()
+		l.from, l.fromGen = p, e.n(p).gen
 	}
 	reactive.NewWatch(show, func(on, _ bool) {
 		if on {
