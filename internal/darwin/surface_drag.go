@@ -115,6 +115,8 @@ func macType(f transfer.Format) string {
 		return utPNG
 	case transfer.FileList:
 		return "public.file-url"
+	case transfer.PromisedFiles:
+		return macPromiseType
 	case transfer.URIList:
 		// public.url carries one URL. Keep the full URI-list bytes in a
 		// separate type and offer public.url as an interoperable fallback.
@@ -184,6 +186,12 @@ func macOperations(o transfer.Operation) uint {
 	}
 	return n
 }
+
+// goOperations reads an AppKit operation mask. A generic operation alone
+// leaves the effect to the destination, which takes it as a copy: Finder
+// offers only that for files dragged with Command held (selected with
+// ⌘-click and dragged before the key is let go), and a destination
+// answers it for its usual effect.
 func goOperations(n uint) transfer.Operation {
 	var o transfer.Operation
 	if n&1 != 0 {
@@ -192,7 +200,23 @@ func goOperations(n uint) transfer.Operation {
 	if n&16 != 0 {
 		o |= transfer.Move
 	}
+	if o == transfer.None && n&nsDragOperationGeneric != 0 {
+		o = transfer.Copy
+	}
 	return o
+}
+
+const nsDragOperationGeneric = 4
+
+// destinationOperation is the operation a destination answers a source
+// offering mask: the generic one when the source offers that and not
+// the effect chosen.
+func destinationOperation(op transfer.Operation, mask uint) uint {
+	n := macOperations(op)
+	if n != 0 && n&mask == 0 && mask&nsDragOperationGeneric != 0 {
+		return nsDragOperationGeneric
+	}
+	return n
 }
 
 func (s *surface) SetDropFormats(formats []transfer.Format) {
@@ -205,6 +229,9 @@ func (s *surface) SetDropFormats(formats []transfer.Format) {
 	}
 	if slices.Contains(formats, transfer.URIList) {
 		types = append(types, nsString("public.url"))
+	}
+	if slices.Contains(formats, transfer.PromisedFiles) {
+		types = append(types, promiseTypeIDs()...)
 	}
 	send(s.view, "registerForDraggedTypes:", uintptr(nsArray(types...)))
 }
@@ -330,9 +357,14 @@ func (s *surface) nativeDataEvent(info id, kind platform.SurfaceEventKind) bool 
 	inProcess := d.Session != "" || len(macDragSources) > 0 || len(macDragProviders) > 0 ||
 		(sendBool(info, "respondsToSelector:", uintptr(sel("draggingSource"))) && send(info, "draggingSource") != 0)
 	items := arrayItems(send(pb, "pasteboardItems"))
+	promises := false
 	for _, item := range items {
 		for _, t := range arrayItems(send(item, "types")) {
 			name := goString(t)
+			if isPromiseType(name) && !promises {
+				promises = true
+				d.Offer.Formats = append(d.Offer.Formats, transfer.PromisedFiles)
+			}
 			f := macClipboardFormat(name)
 			if name == utTIFF {
 				f = transfer.PNG
@@ -393,6 +425,11 @@ func (s *surface) nativeDataEvent(info id, kind platform.SurfaceEventKind) bool 
 			dataItems = append(dataItems, transfer.NewItem(reps...))
 		}
 	}
+	if promises && slices.Contains(d.Formats, transfer.PromisedFiles) {
+		if token := receivePromises(pb); token != "" {
+			dataItems = append(dataItems, promiseItem(token))
+		}
+	}
 	d.Data = transfer.New(dataItems...)
 	return s.send(platform.SurfaceEvent{Kind: platform.DataDrop, X: x, Y: y, Mods: mods, Drag: d})
 }
@@ -401,7 +438,7 @@ func (s *surface) nativeDataOperation(info id) uint {
 	if !s.nativeDataEvent(info, platform.DataDragOver) {
 		return 0
 	}
-	return macOperations(s.dragOperation)
+	return destinationOperation(s.dragOperation, uint(send(info, "draggingSourceOperationMask")))
 }
 
 // webViewAtDrag returns the web view under the pointer of a drag, or nil.
