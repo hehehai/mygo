@@ -32,7 +32,7 @@ func timeLooks() *timeLook {
 			),
 			timeSegmentStyle: style.Of(
 				style.Padding(0, 2), style.Radius(4),
-				style.Focused(style.Background(style.Palette.Accent), style.TextColor(style.Palette.AccentText)),
+				style.Focused(style.Background(style.Palette.AccentFill), style.TextColor(style.Palette.AccentText)),
 			),
 			timeSepStyle: style.Of(style.TextColor(style.Palette.TextMuted), style.Padding(0, 1)),
 		}

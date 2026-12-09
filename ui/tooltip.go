@@ -207,7 +207,10 @@ type tipState struct {
 	link, waitLink int
 	// hidden is when the last tip went.
 	hidden time.Time
-	cancel func()
+	// lastPointer is the pointer position when update last ran, for
+	// Theme.TooltipRest (wait for the pointer to stop moving).
+	lastPointer Point
+	cancel      func()
 	l      layer
 	text   *Signal[string]
 	// looks make the tips of TooltipBase, by their anchors; style is the
@@ -268,6 +271,8 @@ func (t *tipState) update() {
 	if hover != t.hover {
 		t.hover, t.hoverSince = hover, now
 	}
+	moved := e.pointer != t.lastPointer
+	t.lastPointer = e.pointer
 	if focus != t.focus {
 		t.focus, t.focusSince = focus, now
 	}
@@ -297,8 +302,37 @@ func (t *tipState) update() {
 		want, link = hover, hoverLink
 	}
 	// Nothing changed, unless a tip waits that is no longer wanted, as
-	// the pointer left its element before the delay was over.
-	if want == t.shown && link == t.link && t.waiting == 0 || want != 0 && want == t.waiting && link == t.waitLink {
+	// the pointer left its element before the delay was over, or
+	// TooltipRest resets the wait when the pointer moves.
+	if want == t.shown && link == t.link && t.waiting == 0 {
+		return
+	}
+	if want != 0 && want == t.waiting && link == t.waitLink {
+		if !moved || !e.themeOf(want).TooltipRest {
+			return
+		}
+		// Pointer moved while waiting under TooltipRest: reset the timer.
+		t.hoverSince = now
+		if t.cancel != nil {
+			t.cancel()
+			t.cancel = nil
+		}
+		delay, _ := t.delay(want)
+		if delay == 0 {
+			t.waiting = 0
+			t.show(want, link)
+			return
+		}
+		gen := e.n(want).gen
+		t.cancel = e.schedule(delay, func() {
+			t.cancel = nil
+			if t.waiting == want && t.waitLink == link {
+				t.waiting = 0
+				if e.alive(want, gen) {
+					t.show(want, link)
+				}
+			}
+		})
 		return
 	}
 	shown := t.shown
@@ -425,11 +459,22 @@ func (t *tipState) show(id nodeID, link int) {
 			}
 		}
 		th := e.themeOf(id)
+		var fade []style.Attr
+		if th.TooltipFadeIn > 0 {
+			fade = append(fade, style.Enter(style.Opacity(0)))
+		}
+		if th.TooltipFadeOut > 0 {
+			fade = append(fade, style.Exit(style.Opacity(0)))
+		}
+		if d := max(th.TooltipFadeIn, th.TooltipFadeOut); d > 0 {
+			fade = append(fade, Animate(&Transition{Animation: Animation{Duration: d}, Opacity: true}))
+		}
 		tip.baseStyle(
 			style.MaxWidth(320), style.Padding(4, 8), style.Radius(th.tooltipRadius()),
 			style.Background(style.Palette.Inverse), style.TextColor(style.Palette.InverseText),
 			style.FontSize(th.FontSize-1),
-			style.Shadow(style.BoxShadow{Y: 2, Blur: 8, Color: style.RGBA(0, 0, 0, 0.2)}), t.style,
+			style.Shadow(style.BoxShadow{Y: 2, Blur: 8, Color: style.RGBA(0, 0, 0, 0.2)}),
+			style.Of(fade...), t.style,
 		).Role(RoleTooltip)
 		Text(t.text)
 	})

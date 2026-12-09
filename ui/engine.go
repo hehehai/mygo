@@ -1679,7 +1679,7 @@ func (el Element) Selected[V BoolValue](v V) Element {
 
 // selectedLook is the look of Selected: the accent while checked.
 var selectedLook = &lazyStyle{make: func() style.Attr {
-	return style.Checked(style.Background(style.Palette.Accent), style.TextColor(style.Palette.AccentText))
+	return style.Checked(style.Background(style.Palette.AccentFill), style.TextColor(style.Palette.AccentText))
 }}
 
 // OnClick runs fn when the element is clicked, or activated from the

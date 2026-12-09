@@ -33,7 +33,7 @@ func dateLooks() *dateLook {
 			calendarWeekday: style.Of(style.Width(32), style.TextAlign(style.Center), style.FontSize(11), style.TextColor(style.Palette.TextMuted)),
 			calendarDayStyle: style.Of(style.Width(32), style.Height(28), style.Radius(6), style.Align(style.Center), style.Justify(style.Center),
 				style.Hover(style.Background(style.Palette.SurfaceHover)),
-				style.Checked(style.Background(style.Palette.Accent), style.TextColor(style.Palette.AccentText))),
+				style.Checked(style.Background(style.Palette.AccentFill), style.TextColor(style.Palette.AccentText))),
 			dateInputStyle: style.Of(buttonStyle.get(), style.Justify(style.SpaceBetween), style.AlignSelf(style.Start), style.MinWidth(130), style.Padding(5, 8, 5, 10)),
 		}
 	})

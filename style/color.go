@@ -237,6 +237,10 @@ type Colors struct {
 	// light in a dark one. InverseText is text on it.
 	Inverse     Color
 	InverseText Color
+	// AccentFill fills controls carrying AccentText (primary buttons,
+	// chosen rows, highlighted menu items): Theme.AccentFill, which
+	// defaults to Accent unless Theme.SetAccentFill gave a darker fill.
+	AccentFill Color
 }
 
 // Palette names the colors of the window's theme: an element given
@@ -247,7 +251,7 @@ var Palette = Colors{
 	Border: tok(5), Text: tok(6), TextMuted: tok(7), Accent: tok(8), AccentHover: tok(9),
 	AccentPressed: tok(10), AccentText: tok(11), Danger: tok(12), Warning: tok(13),
 	Success: tok(14), Selection: tok(15), Focus: tok(16), Scrollbar: tok(17), BorderStrong: tok(18),
-	Inverse: tok(19), InverseText: tok(20),
+	Inverse: tok(19), InverseText: tok(20), AccentFill: tok(21),
 }
 
 func tok(i uint8) Color { return Color{token: i, A: 255, set: true} }
