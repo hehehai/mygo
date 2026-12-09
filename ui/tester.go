@@ -54,6 +54,7 @@ type testHost struct {
 	last   *scene.Scene
 	cursor    style.CursorShape
 	cursorImg *ImageCursor
+	dragScale float32
 	input  platform.TextInputState
 	// inputCalls counts the host's setTextInput calls.
 	inputCalls int
