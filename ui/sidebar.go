@@ -24,7 +24,7 @@ func sidebarLooksOf() *sidebarLooks {
 				style.NoWrap(true), style.Hover(style.Background(style.Palette.SurfaceHover))),
 			// An item chosen: in the accent while the sidebar has the focus, in
 			// gray otherwise, as AppKit's.
-			itemChosenFocused: style.Of(style.Background(style.Palette.Accent), style.TextColor(style.Palette.AccentText),
+			itemChosenFocused: style.Of(style.Background(style.Palette.AccentFill), style.TextColor(style.Palette.AccentText),
 				style.Hover(style.Background(style.Palette.Accent))),
 			itemChosen: style.Of(style.Background(style.Palette.SurfacePressed), style.Hover(style.Background(style.Palette.SurfacePressed))),
 			badgeStyle: style.Of(style.Padding(0, 6), style.Radius(999), style.Background(style.Palette.Text.Alpha(0.1)), style.NoShrink(true), style.NoWrap(true)),

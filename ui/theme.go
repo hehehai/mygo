@@ -131,6 +131,18 @@ type Theme struct {
 	// it for them alone.
 	TooltipWarm time.Duration
 
+	// TooltipRest makes tooltips wait for the pointer to stop moving for
+	// TooltipDelay before showing, rather than counting from entry.
+	TooltipRest bool
+	// TooltipFadeIn and TooltipFadeOut fade tooltips in and out when non-zero.
+	TooltipFadeIn  time.Duration
+	TooltipFadeOut time.Duration
+
+	// accentFill is the fill for controls carrying AccentText when set via
+	// SetAccentFill; accentFillFor records the Accent it was set for.
+	accentFill    style.Color
+	accentFillFor style.Color
+
 	// followed is what WithPreferences changed, nil where it has not.
 	followed *followedTheme
 
@@ -202,12 +214,14 @@ func (t *Theme) token(i int) style.Color {
 		if t.MenuHighlight.IsSet() {
 			return t.MenuHighlight
 		}
-		return t.Accent
+		return t.Resolve(t.AccentFill())
 	case 22:
 		if t.MenuHighlightText.IsSet() {
 			return t.MenuHighlightText
 		}
 		return t.AccentText
+	case 23:
+		return t.Resolve(t.AccentFill())
 	}
 	return style.Color{}
 }
@@ -377,6 +391,28 @@ func (t *Theme) unfollow(f *followedTheme) {
 	if t.FontSize == f.to.FontSize {
 		t.FontSize = f.from.FontSize
 	}
+}
+
+// SetAccentFill gives controls carrying AccentText (primary buttons,
+// chosen rows, highlighted menu items) a fill of their own while Accent
+// stays the color of focus rings, sliders, switches, tabs and links.
+// It returns t.
+func (t *Theme) SetAccentFill(fill style.Color) *Theme {
+	t.accentFill = fill
+	t.accentFillFor = t.Accent
+	return t
+}
+
+// AccentFill returns the fill set by SetAccentFill while Accent is still
+// the color it was set for, else Accent.
+func (t *Theme) AccentFill() style.Color {
+	if t != nil && t.accentFill.IsSet() && t.Accent == t.accentFillFor {
+		return t.accentFill
+	}
+	if t == nil {
+		return style.Color{}
+	}
+	return t.Accent
 }
 
 func (t *Theme) dialogRadius() float32 {

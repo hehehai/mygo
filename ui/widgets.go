@@ -28,7 +28,7 @@ var (
 	// as its label and its padding.
 	primaryStyle = &lazyStyle{make: func() style.Attr {
 		return style.Of(buttonStyle.get(),
-			style.Background(style.Palette.Accent), style.BorderWidth(0), style.TextColor(style.Palette.AccentText),
+			style.Background(style.Palette.AccentFill), style.BorderWidth(0), style.TextColor(style.Palette.AccentText),
 			style.Hover(style.Background(style.Palette.AccentHover)),
 			style.Pressed(style.Background(style.Palette.AccentPressed)))
 	}}
