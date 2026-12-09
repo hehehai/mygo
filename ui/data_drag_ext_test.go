@@ -168,3 +168,64 @@ func TestTesterDraggedPreviewsMultiSelect(t *testing.T) {
 	}
 	tt.FinishDataDrag(transfer.Result{Canceled: true})
 }
+
+func TestDropEffect(t *testing.T) {
+	type item struct{ Name string }
+	var dropped []string
+
+	tt := NewTester(func() {
+		Row().Style(style.Width(260), style.Height(100), style.Align(style.Start)).Children(func() {
+			Box().
+				Style(style.Width(60), style.Height(60)).
+				Drag(item{Name: "doc"}).
+				DragData(transfer.TextData("doc"), transfer.DragOptions{
+					Operations: transfer.Copy,
+					Local:      transfer.Move | transfer.Copy,
+				})
+			// Folder target: Move by default, Copy when Option suggests Copy.
+			Box().
+				Style(style.Width(80), style.Height(60)).
+				OnDrop(func(it item, _ Point) { dropped = append(dropped, "folder:"+it.Name) }).
+				DropEffect(func(v any, o transfer.Offer) transfer.Operation {
+					if o.Suggested == transfer.Copy {
+						return transfer.Copy
+					}
+					return transfer.Move
+				})
+			// Declining target: returns transfer.None.
+			Box().
+				Style(style.Width(80), style.Height(60)).
+				OnDrop(func(it item, _ Point) { dropped = append(dropped, "declined:"+it.Name) }).
+				DropEffect(func(v any, o transfer.Offer) transfer.Operation {
+					return transfer.None
+				})
+		})
+	}, 260, 100)
+
+	startDrag := func() {
+		tt.send(platform.SurfaceEvent{Kind: platform.PointerDown, X: 20, Y: 20})
+		tt.send(platform.SurfaceEvent{Kind: platform.PointerMove, X: 30, Y: 20})
+	}
+
+	// Default drop on folder negotiates Move.
+	startDrag()
+	if op := tt.DropDraggedDataAt(Point{X: 100, Y: 20}, transfer.None); op != transfer.Move {
+		t.Fatalf("DropEffect default op = %v, want Move", op)
+	}
+	// Option-suggested drop on folder negotiates Copy.
+	startDrag()
+	if op := tt.DropDraggedDataAt(Point{X: 100, Y: 20}, transfer.Copy); op != transfer.Copy {
+		t.Fatalf("DropEffect Option op = %v, want Copy", op)
+	}
+	// Declining target returns false / None and does not run OnDrop.
+	startDrag()
+	if tt.DragDraggedDataOver(Point{X: 180, Y: 20}, transfer.None) {
+		t.Fatal("declining DropEffect target accepted hover")
+	}
+	if op := tt.DropDraggedDataAt(Point{X: 180, Y: 20}, transfer.None); op != transfer.None {
+		t.Fatalf("declining DropEffect drop op = %v, want None", op)
+	}
+	if len(dropped) != 2 || dropped[0] != "folder:doc" || dropped[1] != "folder:doc" {
+		t.Fatalf("dropped = %v", dropped)
+	}
+}

@@ -170,8 +170,9 @@ type dropRecord struct {
 	fileMove func(Point)
 	data     *transfer.DropOptions
 	dataDrop func(transfer.Drop)
-	dataOver func(transfer.Offer, bool)
-	values   []valueTaker
+	dataOver   func(transfer.Offer, bool)
+	values     []valueTaker
+	dropEffect func(v any, o transfer.Offer) transfer.Operation
 }
 
 // valueTaker takes values of a type: a drop, its hover, or both.
@@ -200,6 +201,18 @@ func (d *drops) moved(r *dropRecord, v any, p Point, entered bool) {
 // takesValue reports whether r takes v dropped.
 func (r *dropRecord) takesValue(v any) bool {
 	return v != nil && slices.ContainsFunc(r.values, func(t valueTaker) bool { return t.drop != nil && t.takes(v) })
+}
+
+// DropEffect customizes the operation negotiated when an in-process
+// native drag carrying a local value (Element.Drag + Element.DragData)
+// hovers over or drops on an element with OnDrop. Returning transfer.None
+// declines the value so OnDataDrop or ancestor drop targets may take it.
+// Without DropEffect, local drops negotiate transfer.Copy as before.
+func (el Element) DropEffect(fn func(v any, o transfer.Offer) transfer.Operation) Element {
+	if r := el.dropTarget(); r != nil {
+		r.dropEffect = fn
+	}
+	return el
 }
 
 // dropTarget returns the element's record, made the first time.
@@ -414,12 +427,23 @@ func (d *drops) valueOperation(r *dropRecord, v any, offer transfer.Offer) (tran
 			fn = t.operation
 		}
 	}
-	if fn == nil {
+	if fn == nil && r.dropEffect == nil {
 		return transfer.Negotiate(offer.Operations, transfer.Copy, offer.Suggested), false
 	}
 	cloned := offer
 	cloned.Formats = slices.Clone(offer.Formats)
 	cloned.Files = slices.Clone(offer.Files)
+	if fn == nil {
+		// Element.DropEffect: None declines the value, which elements
+		// around it may take; else what it chose, Copy beside it.
+		var chosen transfer.Operation
+		d.e.handle(func() { chosen = r.dropEffect(v, cloned) })
+		chosen &= transfer.Copy | transfer.Move
+		if chosen == transfer.None {
+			return transfer.None, false
+		}
+		return transfer.Negotiate(offer.Operations, chosen|transfer.Copy, chosen), false
+	}
 	var chosen transfer.Operation
 	d.e.handle(func() { chosen = fn(v, cloned) })
 	chosen &= transfer.Copy | transfer.Move
