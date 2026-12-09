@@ -273,6 +273,7 @@ type engine struct {
 	pointerIn    bool
 	mods         Modifiers
 	cursor       style.CursorShape
+	cursorImg    *ImageCursor
 	// keyTypes says the key down being handled was taken by an element
 	// taking text itself, and types still (key).
 	keyTypes bool

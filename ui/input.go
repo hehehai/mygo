@@ -820,9 +820,14 @@ func hoverHas(chain []movingRef, r movingRef) bool {
 // one.
 func (e *engine) updateCursor() {
 	c := style.CursorDefault
+	var img *ImageCursor
 	// Over a scroll bar, the arrow.
 	e.chain(e.hovered, func(a nodeID) bool {
 		if e.barOver != 0 {
+			return true
+		}
+		if x := e.ext[a]; x != nil && x.cursorImg != nil {
+			img = x.cursorImg
 			return true
 		}
 		if cur := e.style(a).Cursor; cur != 0 {
@@ -838,8 +843,24 @@ func (e *engine) updateCursor() {
 		}
 		return false
 	})
-	if c != e.cursor {
+	if img != nil {
+		if img != e.cursorImg {
+			e.cursorImg = img
+			e.cursor = style.CursorDefault
+			if h, ok := e.host.(imageCursorHost); ok {
+				h.setCursorImage(img)
+			} else {
+				e.host.setCursor(style.CursorDefault)
+			}
+		}
+		return
+	}
+	if e.cursorImg != nil || c != e.cursor {
+		e.cursorImg = nil
 		e.cursor = c
+		if h, ok := e.host.(imageCursorHost); ok {
+			h.setCursorImage(nil)
+		}
 		e.host.setCursor(c)
 	}
 }

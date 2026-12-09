@@ -161,6 +161,9 @@ type nodeExt struct {
 	// run is what a run of a RichText holds besides its text (kindRun).
 	run *runExt
 
+	// cursorImg is a custom image cursor set via Element.CursorImage.
+	cursorImg *ImageCursor
+
 	label string
 	// labelBy counts the node's Label calls: a binding of one sets the
 	// label only while no later call has named the node.

@@ -485,6 +485,16 @@ func (h *windowHost) popupMenu(m *platform.Menu, x, y float32, chosen func(int))
 	return true
 }
 
+func (h *windowHost) setCursorImage(c *ImageCursor) {
+	if s, ok := h.conn.Surface.(platform.ImageCursorSurface); ok {
+		if c == nil {
+			s.SetCursorImage(nil)
+		} else {
+			s.SetCursorImage(&c.c)
+		}
+	}
+}
+
 func (h *windowHost) setCursor(c style.CursorShape) {
 	// The style's cursors are the platform's after 0, not set.
 	pc := platform.CursorDefault

@@ -487,6 +487,23 @@ func (l formLabel) measureContent(maxW, maxH float32) (float32, float32) {
 	return w, h
 }
 
+// AlignFirstLines lines up the first lines of text of a row's children,
+// as a Field in a Form does its label's and its control's: each child,
+// laid out as AlignItems places it, moves down until its first line's
+// baseline is the lowest's. A child without text, such as an icon button
+// after a label, a switch or a slider, is centered on the others' first
+// line.
+func (el Element) AlignFirstLines() Element {
+	id := el.node()
+	if id == 0 {
+		return el
+	}
+	e := el.c.e
+	e.x(id).widget = formRow{e: e, id: id}
+	e.mark(id, dirtyLayout|dirtyPaint)
+	return el
+}
+
 // formRow lines up a field's label with the first line of its control,
 // as it did before 1.0: laid out from the top of the row, the one whose
 // first line is higher moves down to the other's. A control without text,
@@ -499,12 +516,27 @@ type formRow struct {
 
 func (r formRow) alignChildren() {
 	e := r.e
-	// The metrics of the label's line.
+	// The metrics of the first line of text in the row (the label's in a
+	// Form field, or any text child in an AlignFirstLines row).
 	var asc, desc float32
-	if box := e.n(r.id).first; box != 0 {
-		if t := e.n(box).first; t != 0 {
-			asc, desc, _ = e.text.Metrics(e.textStyleOf(t).ts)
+	var findText func(id nodeID) nodeID
+	findText = func(id nodeID) nodeID {
+		n := e.n(id)
+		if n.kind == kindText {
+			return id
 		}
+		for c := e.firstKid(id); c != 0; c = e.nextKid(c, id) {
+			if t := findText(c); t != 0 {
+				return t
+			}
+		}
+		return 0
+	}
+	if t := findText(r.id); t != 0 {
+		asc, desc, _ = e.text.Metrics(e.textStyleOf(t).ts)
+	}
+	if asc == 0 {
+		asc, desc, _ = e.text.Metrics(e.textStyleOf(r.id).ts)
 	}
 	if asc == 0 {
 		return
