@@ -51,7 +51,7 @@ func splitLooksOf() *splitLooks {
 			group: group,
 			// Without a border, as PrimaryButton.
 			primary: style.Of(group,
-				style.Background(style.Palette.AccentFill), style.BorderWidth(0), style.TextColor(style.Palette.AccentText)),
+				style.Background(style.Palette.Accent), style.BorderWidth(0), style.TextColor(style.Palette.AccentText)),
 			segment: segment,
 			primarySegment: style.Of(segment,
 				style.Hover(style.Background(style.Palette.AccentHover)),

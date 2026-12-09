@@ -48,6 +48,7 @@ func TestTextureBudget(t *testing.T) {
 	builds := 0
 	h.e = newEngine(h)
 	h.e.mount(func() { builds++; Text("Hello") })
+	s.requests = 0 // ignore mount's initial frame request
 	frame := func() { h.event(platform.SurfaceEvent{Kind: platform.SurfaceFrame}) }
 
 	// Unset, the renderer draws without bounds, as before.
@@ -57,6 +58,7 @@ func TestTextureBudget(t *testing.T) {
 	}
 	SetTextureBudget(TextureBudget{Bytes: 128 << 20, UploadsPerFrame: 4, IdleKeep: 32 << 20})
 	h.e.markAll(dirtyPaint)
+	s.requests = 0
 	frame()
 	if g.bytes != 128<<20 || g.uploads != 4 || g.keep != 32<<20 || s.requests != 0 {
 		t.Fatalf("budget: %+v", g)
@@ -64,6 +66,7 @@ func TestTextureBudget(t *testing.T) {
 	// A frame that left images out asks for another, painting again.
 	g.defer_ = true
 	h.e.markAll(dirtyPaint)
+	s.requests = 0
 	frame()
 	if s.requests != 1 {
 		t.Fatalf("deferred images: %d requests", s.requests)

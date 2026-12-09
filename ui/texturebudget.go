@@ -83,6 +83,7 @@ func (h *windowHost) drawLeftOut() {
 	}
 	if h.e != nil {
 		h.e.markAll(dirtyPaint)
+	} else {
+		h.requestFrame()
 	}
-	h.requestFrame()
 }

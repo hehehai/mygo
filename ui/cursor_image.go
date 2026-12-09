@@ -42,6 +42,7 @@ func (el Element) CursorImage(c *ImageCursor) Element {
 			x.cursorImg = nil
 		}
 	} else {
+		e.n(id).flags |= flagHovers
 		e.x(id).cursorImg = c
 	}
 	if e.hovered != 0 {

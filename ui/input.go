@@ -702,6 +702,9 @@ func (e *engine) pointerMoved(p Point, mods Modifiers) {
 		e.tips.pointerMoved()
 	}
 	e.track(p)
+	if e.tips != nil {
+		e.tips.update()
+	}
 	e.overBars(p)
 }
 
