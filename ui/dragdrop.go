@@ -6,6 +6,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/raster"
+	"github.com/egoist/mygo/internal/scene"
 	"github.com/egoist/mygo/transfer"
 )
 
@@ -266,6 +267,19 @@ func (d *dragger) move(p Point) bool {
 	var data transfer.Data
 	e.handle(func() { data = s.data() })
 	options := s.options
+	if options.PreviewFrom != nil {
+		var imgs []image.Image
+		var hot image.Point
+		e.handle(func() { imgs, hot = options.PreviewFrom() })
+		if len(imgs) > 0 {
+			options.Previews = imgs
+			options.Preview = imgs[0]
+			options.Hotspot = hot
+		}
+	}
+	if options.Preview == nil && len(options.Previews) > 0 {
+		options.Preview = options.Previews[0]
+	}
 	if options.Preview == nil {
 		options.Preview, options.Hotspot = e.preview(id, d.from)
 	}
@@ -552,6 +566,9 @@ func (e *engine) preview(id nodeID, at Point) (image.Image, image.Point) {
 			i, j := (py*m.W+px)*4, (y*w+x)*4
 			img.Pix[j], img.Pix[j+1], img.Pix[j+2], img.Pix[j+3] = m.Pix[i+2], m.Pix[i+1], m.Pix[i], m.Pix[i+3]
 		}
+	}
+	if radii := e.style(id).radii(); radii != ([4]float32{}) {
+		raster.MaskRoundedRect(img, scene.Rect{W: float32(w), H: float32(h)}, radii, continuousCorners)
 	}
 	return img, image.Pt(min(max(int(at.X-r.X), 0), w-1), min(max(int(at.Y-r.Y), 0), h-1))
 }
