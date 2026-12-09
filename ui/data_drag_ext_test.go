@@ -60,3 +60,111 @@ func TestDataDragInfoAndScale(t *testing.T) {
 		t.Fatalf("rounded mask failed: corner=%v center=%v", dst.RGBAAt(0, 0), dst.RGBAAt(10, 10))
 	}
 }
+
+func TestTesterDraggedDataLocalAndPreviews(t *testing.T) {
+	type payload struct{ ID string }
+	var droppedLocal any
+	var doneResult transfer.Result
+
+	tt := NewTester(func() {
+		Row().Style(style.Width(200), style.Height(100), style.Align(style.Start)).Children(func() {
+			Box().
+				Style(style.Width(60), style.Height(60), style.Radius(10), style.Background(style.RGB(200, 50, 50))).
+				Drag(payload{ID: "card-1"}).
+				DragData(transfer.TextData("card-1"), transfer.DragOptions{
+					Operations: transfer.Copy,
+					Local:      transfer.Move | transfer.Copy,
+					Done:       func(r transfer.Result) { doneResult = r },
+				})
+			Box().Style(style.Width(80), style.Height(60)).OnDrop(func(p payload, _ Point) {
+				droppedLocal = p
+			})
+		})
+	}, 200, 100)
+
+	// Start drag on the rounded source card (drag > 4 DIPs).
+	tt.send(platform.SurfaceEvent{Kind: platform.PointerDown, X: 30, Y: 30})
+	tt.send(platform.SurfaceEvent{Kind: platform.PointerMove, X: 40, Y: 30})
+	if tt.DataDrag() == nil {
+		t.Fatal("DataDrag did not start")
+	}
+
+	// Default rounded preview should be masked at corners.
+	img, hot := tt.DraggedPreview()
+	if img == nil {
+		t.Fatal("DraggedPreview returned nil")
+	}
+	if img.Bounds().Dx() != 60 || img.Bounds().Dy() != 60 || hot != (image.Point{X: 30, Y: 30}) {
+		t.Fatalf("DraggedPreview bounds=%v hot=%v", img.Bounds(), hot)
+	}
+	if _, _, _, a := img.At(0, 0).RGBA(); a != 0 {
+		t.Fatalf("rounded preview corner alpha = %d, want 0", a)
+	}
+
+	// ScaleDataDrag updates DraggedPreview via scalePreviewImage.
+	tt.e.ctx.ScaleDataDrag(0.5)
+	scaledImg, scaledHot := tt.DraggedPreview()
+	if scaledImg == nil || scaledImg.Bounds().Dx() != 30 || scaledImg.Bounds().Dy() != 30 || scaledHot != (image.Point{X: 15, Y: 15}) {
+		t.Fatalf("scaled DraggedPreview bounds=%v hot=%v", scaledImg.Bounds(), scaledHot)
+	}
+
+	// DragDraggedDataOver & DropDraggedDataAt carry Local payload.
+	target := Point{X: 100, Y: 30}
+	if !tt.DragDraggedDataOver(target, transfer.Copy) {
+		t.Fatal("DragDraggedDataOver over drop target returned false")
+	}
+	op := tt.DropDraggedDataAt(target, transfer.Copy)
+	if op != transfer.Copy {
+		t.Fatalf("DropDraggedDataAt op = %v, want Copy", op)
+	}
+	if got, ok := droppedLocal.(payload); !ok || got.ID != "card-1" {
+		t.Fatalf("dropped Local = %#v, want payload{ID:card-1}", droppedLocal)
+	}
+	if doneResult.Operation != transfer.Copy || doneResult.Canceled {
+		t.Fatalf("Done result = %+v, want Copy", doneResult)
+	}
+	if tt.DataDrag() != nil {
+		t.Fatal("DataDrag not cleared after drop")
+	}
+	if p, _ := tt.DraggedPreview(); p != nil {
+		t.Fatal("DraggedPreview not cleared after drop")
+	}
+}
+
+func TestTesterDraggedPreviewsMultiSelect(t *testing.T) {
+	mk := func(c color.RGBA) *image.RGBA {
+		img := image.NewRGBA(image.Rect(0, 0, 40, 20))
+		for y := 0; y < 20; y++ {
+			for x := 0; x < 40; x++ {
+				img.SetRGBA(x, y, c)
+			}
+		}
+		return img
+	}
+	p1 := mk(color.RGBA{R: 255, A: 255})
+	p2 := mk(color.RGBA{B: 255, A: 255})
+
+	tt := NewTester(func() {
+		Box().
+			Style(style.Width(60), style.Height(60)).
+			DragData(transfer.TextData("multi"), transfer.DragOptions{
+				PreviewFrom: func() ([]image.Image, image.Point) {
+					return []image.Image{p1, p2}, image.Point{X: 20, Y: 10}
+				},
+			})
+	}, 120, 120)
+
+	tt.send(platform.SurfaceEvent{Kind: platform.PointerDown, X: 20, Y: 20})
+	tt.send(platform.SurfaceEvent{Kind: platform.PointerMove, X: 30, Y: 20})
+
+	imgs, hot := tt.DraggedPreviews()
+	if len(imgs) != 2 || hot != (image.Point{X: 20, Y: 10}) {
+		t.Fatalf("DraggedPreviews len=%d hot=%v", len(imgs), hot)
+	}
+	tt.e.ctx.ScaleDataDrag(0.5)
+	imgs2, hot2 := tt.DraggedPreviews()
+	if len(imgs2) != 2 || imgs2[0].Bounds().Dx() != 20 || imgs2[1].Bounds().Dx() != 20 || hot2 != (image.Point{X: 10, Y: 5}) {
+		t.Fatalf("scaled DraggedPreviews len=%d b0=%v b1=%v hot=%v", len(imgs2), imgs2[0].Bounds(), imgs2[1].Bounds(), hot2)
+	}
+	tt.FinishDataDrag(transfer.Result{Canceled: true})
+}

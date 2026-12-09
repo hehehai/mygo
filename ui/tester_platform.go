@@ -1,9 +1,11 @@
 package ui
 
 import (
-	"github.com/egoist/mygo/i18n"
+	"image"
+	"image/draw"
 	"slices"
 
+	"github.com/egoist/mygo/i18n"
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/transfer"
 )
@@ -26,6 +28,11 @@ type testPlatform struct {
 	barChanged     func()
 	maxButton      Rect
 	dataDrag       *DraggedData
+	dragPreview    image.Image
+	dragPreviews   []image.Image
+	dragHot        image.Point
+	basePreviews   []*image.RGBA
+	baseHot        image.Point
 	formats        []transfer.Format
 	glass          bool
 	material       bool
@@ -70,14 +77,54 @@ func (h *testHost) watchTitleBar(fn func()) {
 }
 func (h *testHost) setMaximizeButton(r Rect) { h.plat.maxButton = r }
 
+func toRGBAImage(src image.Image) *image.RGBA {
+	if src == nil {
+		return nil
+	}
+	if rgba, ok := src.(*image.RGBA); ok && rgba.Rect.Min == (image.Point{}) {
+		return rgba
+	}
+	b := src.Bounds()
+	dst := image.NewRGBA(image.Rect(0, 0, b.Dx(), b.Dy()))
+	draw.Draw(dst, dst.Rect, src, b.Min, draw.Src)
+	return dst
+}
+
+func (h *testHost) clearDragPreviews() {
+	h.plat.dragPreview = nil
+	h.plat.dragPreviews = nil
+	h.plat.dragHot = image.Point{}
+	h.plat.basePreviews = nil
+	h.plat.baseHot = image.Point{}
+}
+
 func (h *testHost) startDataDrag(data transfer.Data, local any, options transfer.DragOptions, x, y float32) error {
 	h.plat.dataDrag = &DraggedData{Data: data, Local: local, Options: options, At: Point{x, y}}
+	h.clearDragPreviews()
+	var srcs []image.Image
+	switch {
+	case len(options.Previews) > 0:
+		srcs = slices.Clone(options.Previews)
+	case options.Preview != nil:
+		srcs = []image.Image{options.Preview}
+	}
+	if len(srcs) > 0 {
+		h.plat.dragPreviews = srcs
+		h.plat.dragPreview = srcs[0]
+		h.plat.dragHot = options.Hotspot
+		h.plat.baseHot = options.Hotspot
+		h.plat.basePreviews = make([]*image.RGBA, len(srcs))
+		for i, img := range srcs {
+			h.plat.basePreviews[i] = toRGBAImage(img)
+		}
+	}
 	return nil
 }
 
 func (h *testHost) cancelDataDrag() {
 	if d := h.plat.dataDrag; d != nil {
 		h.plat.dataDrag = nil
+		h.clearDragPreviews()
 		if d.Options.Done != nil {
 			d.Options.Done(transfer.Result{Canceled: true, Escaped: true})
 		}
@@ -177,6 +224,77 @@ func (t *Tester) DropData(p Point, data transfer.Data, ops transfer.Operation) t
 // the system drags it, nil for none. FinishDataDrag ends it.
 func (t *Tester) DataDrag() *DraggedData { return t.h.plat.dataDrag }
 
+// DraggedPreview returns the active drag's primary preview image and its
+// hotspot under the pointer, or nil when no drag preview is active.
+func (t *Tester) DraggedPreview() (image.Image, image.Point) {
+	return t.h.plat.dragPreview, t.h.plat.dragHot
+}
+
+// DraggedPreviews returns the active drag's distinct preview images
+// (falling back to a 1-element slice containing DraggedPreview when only
+// one preview was set), with the primary hotspot under the pointer.
+func (t *Tester) DraggedPreviews() ([]image.Image, image.Point) {
+	if len(t.h.plat.dragPreviews) > 0 {
+		return slices.Clone(t.h.plat.dragPreviews), t.h.plat.dragHot
+	}
+	if t.h.plat.dragPreview != nil {
+		return []image.Image{t.h.plat.dragPreview}, t.h.plat.dragHot
+	}
+	return nil, image.Point{}
+}
+
+func (t *Tester) draggedEvent(suggested transfer.Operation) (*platform.DataDragEvent, bool) {
+	d := t.h.plat.dataDrag
+	if d == nil {
+		return nil, false
+	}
+	offer := transfer.Offer{
+		Formats:    d.Data.Formats(),
+		Operations: d.Options.LocalOperations(),
+		Suggested:  suggested,
+	}
+	return &platform.DataDragEvent{
+		Offer:    offer,
+		Session:  "tester",
+		Local:    d.Local,
+		Data:     d.Data,
+		Resolved: true,
+	}, true
+}
+
+// DragDraggedDataOver drags the active in-process data drag started by
+// this window over p (carrying its Local payload and LocalOperations),
+// with ops as the suggested operation. Reports whether an element there
+// takes it.
+func (t *Tester) DragDraggedDataOver(p Point, ops transfer.Operation) bool {
+	ev, ok := t.draggedEvent(ops)
+	if !ok {
+		return false
+	}
+	return t.send(platform.SurfaceEvent{Kind: platform.DataDragOver, X: float64(p.X), Y: float64(p.Y), Drag: ev})
+}
+
+// DropDraggedDataAt drops the active in-process data drag started by this
+// window at p (carrying its Local payload), finishes the drag with the
+// resulting operation (or Canceled when refused), and returns the chosen
+// operation (transfer.None when refused).
+func (t *Tester) DropDraggedDataAt(p Point, ops transfer.Operation) transfer.Operation {
+	if !t.DragDraggedDataOver(p, ops) {
+		t.FinishDataDrag(transfer.Result{Canceled: true})
+		return transfer.None
+	}
+	ev, ok := t.draggedEvent(ops)
+	if !ok {
+		return transfer.None
+	}
+	if !t.send(platform.SurfaceEvent{Kind: platform.DataDrop, X: float64(p.X), Y: float64(p.Y), Drag: ev}) {
+		t.FinishDataDrag(transfer.Result{Canceled: true})
+		return transfer.None
+	}
+	t.FinishDataDrag(transfer.Result{Operation: ev.Operation})
+	return ev.Operation
+}
+
 // FinishDataDrag ends the drag of data DataDrag returns, as the system
 // does once it is dropped or given up, with r.
 func (t *Tester) FinishDataDrag(r transfer.Result) {
@@ -185,6 +303,7 @@ func (t *Tester) FinishDataDrag(r transfer.Result) {
 		return
 	}
 	t.h.plat.dataDrag = nil
+	t.h.clearDragPreviews()
 	if d.Options.Done != nil {
 		d.Options.Done(r)
 	}

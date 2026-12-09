@@ -57,6 +57,21 @@ func (h *windowHost) scaleDataDrag(scale float32) {
 
 func (h *testHost) scaleDataDrag(scale float32) {
 	h.dragScale = scale
+	if len(h.plat.basePreviews) == 0 {
+		return
+	}
+	scaled := make([]image.Image, len(h.plat.basePreviews))
+	var hot image.Point
+	for i, base := range h.plat.basePreviews {
+		img, nh := scalePreviewImage(base, h.plat.baseHot, 0, float64(scale))
+		scaled[i] = img
+		if i == 0 {
+			hot = nh
+		}
+	}
+	h.plat.dragPreviews = scaled
+	h.plat.dragPreview = scaled[0]
+	h.plat.dragHot = hot
 }
 
 // DragScale returns the last scale passed to Context.ScaleDataDrag.
