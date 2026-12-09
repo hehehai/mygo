@@ -26,7 +26,7 @@ func TestMenuExtensions(t *testing.T) {
 			})
 			m.Separator() // trailing separator removed
 		})
-	})
+	}, 200, 200)
 
 	box.OpenContextMenu(Point{X: 20, Y: 20})
 	tree := tt.MenuTree()
@@ -50,7 +50,7 @@ func TestMenuItemCommand(t *testing.T) {
 			m.Item("Select All").Command("selectAll")
 			m.Item("Copy").Command("copy")
 		})
-	})
+	}, 300, 100)
 	inp.OpenContextMenu(Point{X: 10, Y: 10})
 	tree := tt.MenuTree()
 	if len(tree) != 2 {

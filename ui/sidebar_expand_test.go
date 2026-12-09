@@ -13,7 +13,7 @@ func TestSidebarExtendsChoiceAndExpandable(t *testing.T) {
 	var cmdClicks int
 
 	tt := NewTester(func() {
-		Sidebar(sel).Style(style.Width(200), style.Height(200)).Children(func() {
+		Sidebar(sel, func() {
 			SidebarItem("a", nil, "Folder A").Expandable(open).OnExpand(func(o bool) {
 				open.Set(o)
 			})
@@ -22,16 +22,16 @@ func TestSidebarExtendsChoiceAndExpandable(t *testing.T) {
 					cmdClicks++
 				}
 			})
-		})
-	})
+		}).Style(style.Width(200), style.Height(200))
+	}, 300, 250)
 
 	// Cmd-click on ExtendsChoice item does not change sidebar selection.
 	bRect, ok := tt.Find("Folder B")
 	if !ok {
 		t.Fatal("Folder B not found")
 	}
-	tt.send(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(bRect.X + 10), Y: float64(bRect.Y + bRect.H/2), Mods: platform.ModCmd})
-	tt.send(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(bRect.X + 10), Y: float64(bRect.Y + bRect.H/2), Mods: platform.ModCmd})
+	tt.send(platform.SurfaceEvent{Kind: platform.PointerDown, X: float64(bRect.X + 10), Y: float64(bRect.Y + bRect.H/2), Mods: platform.Modifiers(Cmd)})
+	tt.send(platform.SurfaceEvent{Kind: platform.PointerUp, X: float64(bRect.X + 10), Y: float64(bRect.Y + bRect.H/2), Mods: platform.Modifiers(Cmd)})
 	if sel.Peek() != "a" || cmdClicks != 1 {
 		t.Fatalf("Cmd-click ExtendsChoice: sel=%q cmdClicks=%d, want a / 1", sel.Peek(), cmdClicks)
 	}

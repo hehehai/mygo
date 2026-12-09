@@ -15,11 +15,11 @@ func TestAlignFirstLinesAndCursorImage(t *testing.T) {
 
 	var textEl, iconEl Element
 	tt := NewTester(func() {
-		Row().Style(style.AlignItems(style.Start), style.Gap(8)).AlignFirstLines().Children(func() {
+		Row().Style(style.Align(style.Start), style.Gap(8)).AlignFirstLines().Children(func() {
 			textEl = Text("Hello\nWorld").Style(style.FontSize(20))
 			iconEl = Box().Style(style.Width(10), style.Height(10)).CursorImage(pin)
 		})
-	})
+	}, 400, 200)
 
 	tr := textEl.Bounds()
 	ir := iconEl.Bounds()
@@ -27,11 +27,11 @@ func TestAlignFirstLinesAndCursorImage(t *testing.T) {
 		t.Fatalf("AlignFirstLines did not shift short icon down onto first line: text=%+v icon=%+v", tr, ir)
 	}
 
-	tt.Move(ir.X+ir.W/2, ir.Y+ir.H/2)
+	tt.MoveTo(Point{X: ir.X + ir.W/2, Y: ir.Y + ir.H/2})
 	if tt.CursorImage() != pin {
 		t.Fatalf("CursorImage = %v, want pin", tt.CursorImage())
 	}
-	tt.Move(tr.X+2, tr.Y+2)
+	tt.MoveTo(Point{X: tr.X + 2, Y: tr.Y + 2})
 	if tt.CursorImage() != nil {
 		t.Fatalf("CursorImage outside icon = %v, want nil", tt.CursorImage())
 	}
