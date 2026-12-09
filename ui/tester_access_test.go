@@ -287,3 +287,40 @@ func TestTesterAccessBoundsClippedChildren(t *testing.T) {
 		}
 	})
 }
+
+func TestTesterAccessTree(t *testing.T) {
+	tt := NewTester(func() {
+		Column().Role(RoleGroup).Label("Toolbar").Children(func() {
+			Button("Save").OnClick(func() {})
+			Text("Status")
+		})
+	}, 300, 200)
+	all := tt.AccessAll()
+	var groupIdx, saveIdx, statusIdx = -1, -1, -1
+	for i, a := range all {
+		switch a.Name {
+		case "Toolbar":
+			groupIdx = i
+		case "Save":
+			saveIdx = i
+		case "Status":
+			statusIdx = i
+		}
+	}
+	if groupIdx < 0 || saveIdx < 0 || statusIdx < 0 {
+		t.Fatalf("missing nodes in AccessAll: group=%d save=%d status=%d", groupIdx, saveIdx, statusIdx)
+	}
+	if all[groupIdx].Parent != -1 || all[groupIdx].Depth != 0 || all[groupIdx].Pressable {
+		t.Errorf("Toolbar = %+v, want Parent=-1 Depth=0 Pressable=false", all[groupIdx])
+	}
+	if all[saveIdx].Parent != groupIdx || all[saveIdx].Depth != 1 || !all[saveIdx].Pressable {
+		t.Errorf("Save = %+v, want Parent=%d Depth=1 Pressable=true", all[saveIdx], groupIdx)
+	}
+	if all[statusIdx].Parent != groupIdx || all[statusIdx].Depth != 1 || all[statusIdx].Pressable {
+		t.Errorf("Status = %+v, want Parent=%d Depth=1 Pressable=false", all[statusIdx], groupIdx)
+	}
+	save, ok := tt.AccessNamed("Save")
+	if !ok || save.Parent != groupIdx || save.Depth != 1 || !save.Pressable {
+		t.Errorf("AccessNamed(Save) = %+v (ok=%v)", save, ok)
+	}
+}
