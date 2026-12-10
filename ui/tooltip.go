@@ -20,6 +20,8 @@ type tipper interface {
 	layerOpened(l *layer)
 	keyed(id nodeID)
 	pointerMoved()
+
+	escape() bool
 }
 
 // tooltipDelay is how long the pointer rests on an element before its tip
@@ -310,7 +312,7 @@ func TooltipBase[V StringValue](anchor Element, text V, fn func(tip Element)) {
 // newTips has the window show tooltips.
 func newTips(c *Context) *tipState {
 	t := &tipState{e: c.e, c: c, link: -1, waitLink: -1}
-	t.l = layer{flags: layerNoInput | layerEscape, place: tipPlacement}
+	t.l = layer{flags: layerNoInput, place: tipPlacement}
 	t.l.dismiss = func() {
 		if t.shown == 0 {
 			// It went already with its element, and another's may wait.
@@ -321,6 +323,18 @@ func newTips(c *Context) *tipState {
 	}
 	c.e.tips = t
 	return t
+}
+
+// escape dismisses a visible tooltip on Escape without consuming the key,
+// so a passive hover tooltip never swallows Escape meant for an overlay,
+// dialog, menu, or window shortcut below it.
+func (t *tipState) escape() bool {
+	if t == nil || t.shown == 0 {
+		return false
+	}
+	t.dismissed = t.shown
+	t.hide()
+	return true
 }
 
 // tipState decides which tooltip shows, and shows it in a layer.

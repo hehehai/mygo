@@ -1442,6 +1442,14 @@ func (e *engine) key(k KeyEvent) bool {
 	if e.spatial != nil && e.spatial.key(k, true) {
 		return true
 	}
+
+	// A passive hover tooltip hides on Escape without consuming the key so
+	// it never blocks a focused control, OverlayShortcut, interactive layer,
+	// or window Shortcut below it.
+	tipDismissed := false
+	if k.Key == KeyEscape && k.Mods == 0 && e.tips != nil {
+		tipDismissed = e.tips.escape()
+	}
 	took := false
 	e.keyTypes = false
 	e.chain(e.focused, func(a nodeID) bool {
@@ -1529,7 +1537,10 @@ func (e *engine) key(k KeyEvent) bool {
 	}
 	// What nothing took scrolls the container around the focus, or under
 	// the pointer.
-	return e.scrollKey(k)
+	if e.scrollKey(k) {
+		return true
+	}
+	return tipDismissed
 }
 
 // activateKey clicks the element with the focus for Space or Enter, and

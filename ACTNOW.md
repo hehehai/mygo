@@ -55,6 +55,7 @@ Base: upstream `v1.0.0-beta.9` (`a2ee2441a`). This branch ports ActNow's fork pa
 - **Theme, Layout, Cursor, Accessibility & Sidebar**:
   - `Theme.SetAccentFill` / `AccentFill()` + `style.Palette.AccentFill` across `AccentText`-paired controls (`TestAccentFill`)
   - `Theme.TooltipRest`, `TooltipFadeIn`, `TooltipFadeOut` (`TestTooltipRest`)
+  - Non-exclusive passive tooltip Escape dismissal (`actnow.16` port: `ui/tooltip.go`, `ui/input.go`, `TestTooltipEscapeDoesNotSwallowOverlayAndWindowShortcuts`) — passive hover tips hide on Escape without blocking lower `OverlayShortcut`, interactive layers, or window `Shortcut`s
   - Reactive `Context.PixelScale()`, `Context.AccessibilityActive()`, `Tester.AccessibilityOn()` (`TestPixelScaleAndAccessibilityActive`)
   - `Element.AlignFirstLines()` (generalized `formRow`) & `Element.CursorImage(*ImageCursor)` + `NewImageCursor` + `platform.ImageCursorSurface` + macOS `NSCursor` (`TestAlignFirstLinesAndCursorImage`)
   - `Element.Expandable` / `Element.OnExpand` & `SidebarItem.ExtendsChoice` (`TestSidebarExtendsChoiceAndExpandable`)
