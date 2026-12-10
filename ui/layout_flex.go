@@ -1631,6 +1631,38 @@ func (e *engine) realize(id nodeID) {
 	}
 }
 
+// realizeForAccess realizes an offscreen deferred node during an
+// accessibility tree walk without bubbling dirtyPaint<<16 / dirtyAccess<<16
+// up to already-painted ancestors (which would otherwise leave dirtyPaint<<16
+// on e.root after e.paint() and schedule a spurious empty frame). The
+// realized node and its subtree keep their own dirtyPaint bits and remain
+// unpainted (painted == false) so they paint normally once scrolled into view.
+func (e *engine) realizeForAccess(id nodeID) {
+	if !e.n(id).deferred {
+		return
+	}
+	type savedDirty struct {
+		id    nodeID
+		dirty uint32
+	}
+	var anc [32]savedDirty
+	saved := anc[:0]
+	const mask = dirtyPaint<<16 | dirtyAccess<<16
+	for p := e.n(id).parent; p != 0; p = e.n(p).parent {
+		saved = append(saved, savedDirty{p, e.n(p).dirty & mask})
+	}
+	wasInFrame := e.inFrame
+	wasAccessDirty := e.accessDirty
+	e.inFrame = true
+	e.realize(id)
+	e.inFrame = wasInFrame
+	e.accessDirty = wasAccessDirty
+	for _, s := range saved {
+		pn := e.n(s.id)
+		pn.dirty = pn.dirty&^mask | s.dirty
+	}
+}
+
 // realizeAncestors realizes any deferred ancestors of id (and id itself)
 // top-down before geometry is queried.
 func (e *engine) realizeAncestors(id nodeID) {
