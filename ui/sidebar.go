@@ -417,7 +417,8 @@ func SidebarItem[V StringValue](id string, icon *SVG, label V) Element {
 	chosen := func() bool { return false }
 	if sb != nil {
 		chosen = func() bool { return sb.sel.Is(id) }
-		el.OnClick(func() { it.choose() })
+		e.x(el.id).onClick = func() { it.choose() }
+		e.n(el.id).flags |= flagClickable
 		el.Checked(chosen)
 		el.Style(style.Dynamic(func() style.Attr {
 			if !sb.sel.Is(id) {
