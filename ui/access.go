@@ -199,7 +199,7 @@ func (e *engine) accessTreeIn(t *platform.AccessTree, tell bool) {
 			return false
 		}
 		if n.deferred {
-			e.realize(id)
+			e.realizeForAccess(id)
 			n = e.n(id)
 		}
 		// What is in a disabled element is too.
