@@ -2,7 +2,10 @@ package mygo
 
 import (
 	"sync"
+	"sync/atomic"
 )
+
+var appRunning atomic.Bool
 
 // mainLoop is a FIFO of functions waiting to run on the main thread. The
 // backend drains it (AppHandler.Dispatch) whenever it has been signaled.

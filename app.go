@@ -147,6 +147,8 @@ func (a *Application) Run() error {
 		return err
 	}
 	a.initialized = true
+	appRunning.Store(true)
+	defer appRunning.Store(false)
 	// Settings made before Run, which the backend could not take yet.
 	Theme.apply()
 	if load := pendingGTKCSS; load != nil {

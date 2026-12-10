@@ -24,6 +24,16 @@ type Content interface {
 	AttachContent(conn *surface.Conn)
 }
 
+func init() {
+	surface.RunOnMain = func(fn func()) bool {
+		if !appRunning.Load() || loop.stopped() {
+			return false
+		}
+		onMain(fn)
+		return true
+	}
+}
+
 // attachContent connects the window's Content to its surface. Main thread
 // only.
 func (w *Window) attachContent(content Content) {

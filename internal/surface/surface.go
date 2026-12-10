@@ -11,6 +11,13 @@ import (
 	"github.com/egoist/mygo/transfer"
 )
 
+// RunOnMain is registered by package mygo to marshal off-thread callers
+// (such as ui.Render from a background goroutine) onto the main thread
+// while the application's event loop is running. It returns true if fn ran
+// on the main thread (directly when already on it), or false when no event
+// loop is running (e.g. unit tests or before App.Run).
+var RunOnMain func(fn func()) bool
+
 // Conn is a window's side of the connection. Package mygo fills it before
 // calling Content.AttachContent; the content sets the hooks it handles.
 // Everything runs on the main thread, except Invalidate and Post.
