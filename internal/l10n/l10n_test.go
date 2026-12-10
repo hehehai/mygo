@@ -13,6 +13,7 @@ import (
 	. "github.com/egoist/mygo/internal/l10n"
 
 	// The translations, which apps import for the languages they ship.
+	_ "github.com/egoist/mygo/locales/es"
 	_ "github.com/egoist/mygo/locales/ja"
 	_ "github.com/egoist/mygo/locales/zh-Hans"
 	_ "github.com/egoist/mygo/locales/zh-Hant"
@@ -83,6 +84,11 @@ func TestMessages(t *testing.T) {
 	for _, c := range []struct{ got, want string }{
 		{Undo(), "Undo"}, // the source language before package mygo tells the app's
 		{In("zh-Hans").Undo(), "撤销"},
+		{In("es").Undo(), "Deshacer"},
+		{In("es-MX").Undo(), "Deshacer"},
+		{In("es-ES").MenuQuitApp("Notes"), "Salir de Notes"},
+		{In("es").UnmodifiedLines(1), "1 línea sin modificar"},
+		{In("es").UnmodifiedLines(4), "4 líneas sin modificar"},
 		{In("zh-TW").Undo(), "復原"},
 		{In("zh-HK").MenuOpenRecent(), "打開最近使用過的檔案"},
 		{In("de").Undo(), "Undo"},
@@ -115,7 +121,7 @@ func TestMessages(t *testing.T) {
 // their strings every frame: a string without arguments, said again in
 // the same language, allocates nothing.
 func TestTextsAllocateNothing(t *testing.T) {
-	for _, locale := range []string{"", "en", "zh-Hans", "zh-TW", "en-XA"} {
+	for _, locale := range []string{"", "en", "es", "zh-Hans", "zh-TW", "en-XA"} {
 		want := In(locale).Undo()
 		if allocs := testing.AllocsPerRun(100, func() {
 			if In(locale).Undo() != want {

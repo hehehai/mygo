@@ -4,6 +4,7 @@ package main
 
 // Link every translation of MyGo's strings for the Windows installer.
 import (
+	_ "github.com/egoist/mygo/locales/es"
 	_ "github.com/egoist/mygo/locales/ja"
 	_ "github.com/egoist/mygo/locales/zh-Hans"
 	_ "github.com/egoist/mygo/locales/zh-Hant"
