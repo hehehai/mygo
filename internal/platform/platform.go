@@ -1607,6 +1607,11 @@ type Preferences struct {
 	// touch screen, and NoAnyHover that none can (hover and any-hover:
 	// none).
 	NoHover, NoAnyHover bool
+	// FullKeyboardAccess reports whether keyboard navigation reaches all
+	// controls (macOS AppleKeyboardUIMode & 2 != 0; true on Windows and
+	// Linux). When false, mouse clicks do not move keyboard focus to
+	// button-like controls; Tab navigation is unaffected.
+	FullKeyboardAccess bool
 }
 
 // PointerAccuracy is how accurately a pointing device points.

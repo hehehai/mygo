@@ -271,10 +271,12 @@ func (e *engine) labelClicks(label Element, ctrl Element) {
 		}
 		if e.toggles(c) {
 			e.activate(c)
-			e.setFocus(c, false)
+			if e.pointerFocusable(c) {
+				e.setFocus(c, false)
+			}
 			return
 		}
-		if f := e.focusIn(c); f != 0 {
+		if f := e.focusIn(c); f != 0 && e.pointerFocusable(f) {
 			e.setFocus(f, false)
 		}
 	}

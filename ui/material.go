@@ -37,6 +37,14 @@ type Preferences struct {
 	// Queries 4's hover: none and any-hover: none. Tooltips and what shows
 	// on hover alone want a pointer that hovers.
 	NoHover, NoAnyHover bool
+	// FullKeyboardAccess reports whether keyboard navigation moves focus to
+	// all controls (macOS AppleKeyboardUIMode & 2 != 0; true on Windows and
+	// Linux). When false, clicking button-like controls (buttons, tabs,
+	// segmented controls, checkboxes, switches, radios, sliders, popups,
+	// disclosures, links, color wells, splitters) does not steal keyboard
+	// focus; text inputs, lists, trees, tables, and Tab navigation are
+	// unaffected.
+	FullKeyboardAccess bool
 }
 
 // PointerAccuracy is how accurately a pointing device points.

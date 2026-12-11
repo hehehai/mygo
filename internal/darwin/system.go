@@ -381,6 +381,8 @@ func (t theme) Preferences() platform.Preferences {
 		p.ReduceMotion = sendBool(ws, "accessibilityDisplayShouldReduceMotion")
 		p.ReduceTransparency = sendBool(ws, "accessibilityDisplayShouldReduceTransparency")
 		p.HighContrast = sendBool(ws, "accessibilityDisplayShouldIncreaseContrast")
+		defaults := send(class("NSUserDefaults"), "standardUserDefaults")
+		p.FullKeyboardAccess = send(defaults, "integerForKey:", uintptr(nsString("AppleKeyboardUIMode")))&2 != 0
 		// The accent, as the app's appearance draws it.
 		var c id
 		appearance := class("NSAppearance")

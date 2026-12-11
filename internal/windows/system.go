@@ -662,6 +662,7 @@ func (t theme) Preferences() platform.Preferences {
 		p.TextScale = float64(v) / 100
 	}
 	p.Pointer, p.AnyPointer, p.NoHover, p.NoAnyHover = pointingDevices()
+	p.FullKeyboardAccess = true
 	return p
 }
 

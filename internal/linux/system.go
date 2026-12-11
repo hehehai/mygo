@@ -381,6 +381,7 @@ func doubleClick() platform.DoubleClick {
 // do, and the seat's pointing devices.
 func (t theme) Preferences() platform.Preferences {
 	var p platform.Preferences
+	p.FullKeyboardAccess = true
 	p.Pointer, p.AnyPointer, p.NoHover, p.NoAnyHover = pointingDevices()
 	settings := gtkSettingsGetDefault()
 	animations := int32(1)

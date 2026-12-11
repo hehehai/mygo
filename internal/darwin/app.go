@@ -190,6 +190,8 @@ func (b *Backend) Init(h platform.AppHandler, opts platform.AppOptions) error {
 	send(center, "addObserver:selector:name:object:", uintptr(b.delegate), uintptr(sel("localeChanged:")),
 		uintptr(currentLocaleDidChange()), 0)
 	distributed := send(class("NSDistributedNotificationCenter"), "defaultCenter")
+	send(distributed, "addObserver:selector:name:object:", uintptr(b.delegate), uintptr(sel("preferencesChanged:")),
+		uintptr(nsString("com.apple.KeyboardUIModeDidChange")), 0)
 	for _, name := range []string{"AppleLanguagePreferencesChangedNotification", "AppleTimePreferencesChangedNotification", "AppleDatePreferencesChangedNotification"} {
 		send(distributed, "addObserver:selector:name:object:", uintptr(b.delegate), uintptr(sel("localeChanged:")), uintptr(nsString(name)), 0)
 	}

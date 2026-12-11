@@ -940,7 +940,7 @@ func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 		return
 	}
 	focus := target
-	for focus != 0 && e.n(focus).flags&(flagFocusable|flagTextInput) == 0 {
+	for focus != 0 && !e.pointerFocusable(focus) {
 		focus = e.n(focus).parent
 	}
 	// A press in a layer that keeps the focus, as a combobox's options,
@@ -1179,6 +1179,37 @@ func (e *engine) moveWithin(id nodeID) {
 	if e.withinNext == nil {
 		e.withinNext = old[:0]
 	}
+}
+
+// pointerFocusable reports whether a primary mouse press on id should move
+// keyboard focus to id. Text inputs, lists, trees, tables, grids, menus,
+// dialogs and custom focusable elements always take focus on click.
+// Button-like controls only take pointer focus when FullKeyboardAccess is
+// enabled (macOS AppleKeyboardUIMode & 2 != 0, or Windows/Linux), matching
+// AppKit. Tab navigation is unaffected.
+func (e *engine) pointerFocusable(id nodeID) bool {
+	n := e.n(id)
+	if n.flags&flagTextInput != 0 {
+		return true
+	}
+	if n.flags&flagFocusable == 0 {
+		return false
+	}
+	if e.prefs.FullKeyboardAccess {
+		return true
+	}
+	x := e.ext[id]
+	if x == nil {
+		return true
+	}
+	switch x.role {
+	case RoleButton, RoleToggleButton, RoleTab,
+		RoleCheckBox, RoleSwitch, RoleRadio,
+		RolePopUpButton, RoleMenuButton, RoleDisclosure,
+		RoleLink, RoleSlider, RoleColorWell, RoleSplitter:
+		return false
+	}
+	return true
 }
 
 // setFocus moves the keyboard focus to id (0 for none); keyboard says the

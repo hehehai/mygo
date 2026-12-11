@@ -417,7 +417,9 @@ func (s *splitState) pointer(ev PointerEvent) {
 	}
 	switch ev.Kind {
 	case PointerPress:
-		e.setFocus(s.div, false)
+		if e.pointerFocusable(s.div) {
+			e.setFocus(s.div, false)
+		}
 		if ev.Clicks == 2 && s.resetSet {
 			v := s.reset
 			if s.percent {
