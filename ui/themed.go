@@ -37,9 +37,29 @@ type ThemeValue interface {
 // theme around it.
 func Themed[V ThemeValue](t V) Element {
 	el := here().add(kindBox).baseStyle(style.Background(style.Palette.Background))
+	bindTheme(el, t)
+	return el
+}
+
+// ThemeScope applies theme t to the elements made by fn without painting a
+// background or introducing a layout box (unlike Themed, which creates a
+// column painted with t's Background). Its children remain direct flex/grid
+// children of the enclosing container while their Palette colors,
+// Context.Theme, Painter.Theme, and opened popovers/menus resolve in t.
+// A nil theme inherits the enclosing theme.
+func ThemeScope[V ThemeValue](t V, fn func()) {
+	c := here()
+	el := c.add(kindGroup)
+	bindTheme(el, t)
+	if fn != nil {
+		c.in(el.id, 0, fn)
+	}
+}
+
+func bindTheme[V ThemeValue](el Element, t V) {
 	id := el.node()
 	if id == 0 {
-		return el
+		return
 	}
 	e := el.c.e
 	set := func(t *Theme) {
@@ -66,7 +86,9 @@ func Themed[V ThemeValue](t V) Element {
 			// its own as it is made, before it holds anything, and
 			// later what it holds and the layers opened from it too.
 			if e.n(id).first == 0 {
-				e.setStyle(id, e.composeStyle(id))
+				if e.n(id).kind != kindGroup {
+					e.setStyle(id, e.composeStyle(id))
+				}
 			} else {
 				e.restyleAll()
 			}
@@ -87,7 +109,6 @@ func Themed[V ThemeValue](t V) Element {
 	default:
 		bindAsync(x, set)
 	}
-	return el
 }
 
 // themeOf returns the theme id shows in: that of the innermost Themed

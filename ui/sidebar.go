@@ -69,6 +69,8 @@ type sidebarItem struct {
 	sb            *sidebarState
 	entry         bool
 	extendsChoice bool
+	iconEl        Element
+	iconColor     style.Color
 }
 
 // accessFocus chooses the item, assistive technology focusing it, as the
@@ -337,7 +339,10 @@ func SidebarItem(id string, icon *SVG, label string) Element {
 	}
 	el.Children(func() {
 		if icon != nil {
-			Icon(icon).Style(style.Dynamic(func() style.Attr {
+			it.iconEl = Icon(icon).Style(style.Dynamic(func() style.Attr {
+				if it.iconColor.IsSet() {
+					return style.Of(style.Width(16), style.Height(16), style.TextColor(it.iconColor))
+				}
 				if chosen() && sb.focused.Get() {
 					return style.Of(style.Width(16), style.Height(16), style.TextColor(style.Palette.AccentText))
 				}
@@ -346,6 +351,24 @@ func SidebarItem(id string, icon *SVG, label string) Element {
 		}
 		Text(label).Style(style.Grow(1), style.SingleLine(true))
 	})
+	return el
+}
+
+// IconColor draws a SidebarItem's icon in c rather than the sidebar's Accent /
+// AccentText color. Outside a SidebarItem it does nothing.
+func (el Element) IconColor(c style.Color) Element {
+	id := el.node()
+	if id == 0 {
+		return el
+	}
+	if x := el.c.e.ext[id]; x != nil {
+		if it, ok := x.widget.(*sidebarItem); ok {
+			it.iconColor = c
+			if it.iconEl.Valid() {
+				it.iconEl.Style(style.TextColor(c))
+			}
+		}
+	}
 	return el
 }
 

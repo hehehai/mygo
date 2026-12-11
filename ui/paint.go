@@ -407,6 +407,10 @@ func (p *Painter) node(id nodeID, ox, oy float32, prevBase, curBase [3]int32, pr
 	childPrevOK := prevOK && n.painted
 	e.stats.Painted++
 	if n.kind == kindGroup {
+		savedTheme := e.theme
+		if xe := e.ext[id]; xe != nil && xe.theme != nil {
+			e.theme = e.drawnScoped(xe.theme)
+		}
 		if xe := e.ext[id]; xe != nil && xe.flow != nil && xe.flow.valid && !p.copying && !noInkCull && finiteRect(p.clip) {
 			fi := xe.flow
 			visA, visB := p.flowVisible(fi, ox, oy)
@@ -418,6 +422,7 @@ func (p *Painter) node(id nodeID, ox, oy float32, prevBase, curBase [3]int32, pr
 				p.node(c, ox, oy, childPrev, start, childPrevOK)
 			}
 		}
+		e.theme = savedTheme
 	} else {
 		p.self(id, x, y, childPrev, start, childPrevOK)
 	}
