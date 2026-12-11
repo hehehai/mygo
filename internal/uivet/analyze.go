@@ -981,12 +981,28 @@ func (a *analysis) checkCall(call *ast.CallExpr) {
 		}
 		return
 	}
+	if fn.Pkg() != nil && fn.Pkg().Path() == reactivePath && fn.Name() == "Peek" {
+		a.checkWindowMetricPeek(call)
+		return
+	}
 	if !isUI(fn.Pkg()) {
 		return
 	}
 	recv := recvName(fn)
+	if fn.Pkg().Path() == uiPath && recv == "Context" && fn.Name() == "SetTheme" {
+		a.checkSetTheme(call)
+	}
+	if fn.Pkg().Path() == uiPath && recv == "Element" && fn.Name() == "Bounds" {
+		if a.context(call, false) == roleBuild {
+			a.report(call.Pos(), "%s reads Bounds() in a view's body, before layout has run (it is zero): use Element.Size() in a binding or Effect, or read Bounds() in an event handler", a.src(call))
+		}
+	}
 	if fn.Pkg().Path() == uiPath && recv == "" {
 		switch fn.Name() {
+		case "Dynamic":
+			if len(call.Args) > 0 {
+				a.checkLargeDynamic(call, call.Args[0])
+			}
 		case "Current":
 			switch a.context(call, false) {
 			case roleGoroutine:
@@ -1216,6 +1232,132 @@ func (a *analysis) nestedAttrs(args []ast.Expr, in string, state bool) {
 			a.report(call.Pos(), "s.%s given a function, signal or memo inside %s: it panics, as its attributes are constants", name, in)
 		}
 	}
+}
+
+// checkSetTheme reports c.SetTheme(t) called with a non-nil theme in a view's
+// body or ui.Dynamic: in MyGo 1.0 SetTheme sets the whole window's theme and
+// stops it following the system's light/dark appearance. Use ui.ThemeScope or
+// ui.Themed for a subtree, or SetTheme(nil) to follow the system.
+func (a *analysis) checkSetTheme(call *ast.CallExpr) {
+	if len(call.Args) == 0 {
+		return
+	}
+	if id, ok := ast.Unparen(call.Args[0]).(*ast.Ident); ok {
+		if _, isNil := a.info.Uses[id].(*types.Nil); isNil {
+			return
+		}
+	}
+	switch r := a.context(call, false); r {
+	case roleBuild, roleDynamic:
+		a.report(call.Pos(), "%s sets the whole window's theme in %s and stops it following the system appearance: use ui.ThemeScope or ui.Themed for a subtree, or SetTheme(nil) to follow the system", a.src(call), r)
+	}
+}
+
+// checkWindowMetricPeek reports c.TitleBar().Peek() or c.Size().Peek() called
+// in a view's body or ui.Dynamic: before the window is laid out and shown,
+// TitleBar and Size are zero, so Peek freezes a zero layout metric.
+func (a *analysis) checkWindowMetricPeek(call *ast.CallExpr) {
+	sel, ok := ast.Unparen(call.Fun).(*ast.SelectorExpr)
+	if !ok {
+		return
+	}
+	recvCall, ok := ast.Unparen(sel.X).(*ast.CallExpr)
+	if !ok {
+		return
+	}
+	recvFn := a.callee(recvCall)
+	if recvFn == nil || recvFn.Pkg() == nil || recvFn.Pkg().Path() != uiPath || recvName(recvFn) != "Context" {
+		return
+	}
+	if recvFn.Name() != "TitleBar" && recvFn.Name() != "Size" {
+		return
+	}
+	switch r := a.context(call, false); r {
+	case roleBuild, roleDynamic:
+		a.report(call.Pos(), "%s reads a window metric with Peek in %s, which may be zero before the window is laid out: read it with Get in a dynamic style, binding or Effect", a.src(call), r)
+	}
+}
+
+const largeDynamicLines = 40
+
+// checkLargeDynamic reports a large ui.Dynamic (> 40 lines) that reads a
+// coarse revision/tick/epoch counter signal, which tears down and rebuilds
+// the entire subtree on every unrelated change (dropping focus, scroll state,
+// and hover).
+func (a *analysis) checkLargeDynamic(call *ast.CallExpr, arg ast.Expr) {
+	lit, ok := ast.Unparen(arg).(*ast.FuncLit)
+	if !ok || lit.Body == nil {
+		return
+	}
+	startLine := a.fs.Position(lit.Body.Lbrace).Line
+	endLine := a.fs.Position(lit.Body.Rbrace).Line
+	lines := endLine - startLine + 1
+	if lines <= largeDynamicLines {
+		return
+	}
+	var revExpr string
+	ast.Inspect(lit.Body, func(n ast.Node) bool {
+		if revExpr != "" {
+			return false
+		}
+		// Don't descend into nested closures (handlers, inner bindings).
+		if _, isLit := n.(*ast.FuncLit); isLit {
+			return false
+		}
+		ce, ok := n.(*ast.CallExpr)
+		if !ok {
+			return true
+		}
+		fn := a.callee(ce)
+		if fn == nil {
+			return true
+		}
+		read, _ := reactiveMethod(fn)
+		isTrack := fn.Name() == "Track"
+		if !read && !isTrack {
+			return true
+		}
+		sel, ok := ast.Unparen(ce.Fun).(*ast.SelectorExpr)
+		if !ok {
+			return true
+		}
+		if looksLikeRevCounter(sel.X) {
+			revExpr = a.src(ce)
+			return false
+		}
+		return true
+	})
+	if revExpr != "" {
+		a.report(call.Pos(), "ui.Dynamic spans %d lines and reads revision counter %s, rebuilding the whole subtree on every change: split into narrower bindings, Show/For, or smaller Dynamics", lines, revExpr)
+	}
+}
+
+// looksLikeRevCounter reports whether e names a revision/tick/epoch signal
+// (e.g. rev, uiRev, sh.rev, a.revSignal(), tick, epoch).
+func looksLikeRevCounter(e ast.Expr) bool {
+	var name string
+	switch x := ast.Unparen(e).(type) {
+	case *ast.Ident:
+		name = x.Name
+	case *ast.SelectorExpr:
+		name = x.Sel.Name
+	case *ast.CallExpr:
+		if s, ok := ast.Unparen(x.Fun).(*ast.SelectorExpr); ok {
+			name = s.Sel.Name
+		} else if id, ok := ast.Unparen(x.Fun).(*ast.Ident); ok {
+			name = id.Name
+		}
+	}
+	if name == "" {
+		return false
+	}
+	low := strings.ToLower(name)
+	for _, kw := range []string{"rev", "tick", "epoch", "redraw"} {
+		if low == kw || strings.HasSuffix(low, kw) || strings.HasPrefix(low, kw+"signal") || strings.Contains(low, kw+"signal") {
+			return true
+		}
+	}
+	return false
 }
 
 // changes reports whether e is a function, a signal or a memo: what an
