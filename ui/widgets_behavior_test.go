@@ -213,6 +213,7 @@ func TestMenuSpaceAfterTypeAheadAndEmptyOpen(t *testing.T) {
 func TestToastFocusOutlivesAnotherClosing(t *testing.T) {
 	var ctx *Context
 	tt := NewTester(func() { ctx = cur(); Button("Main") }, 400, 300)
+	ctx.SetToastLimit(2) // both show
 	ctx.AddToast(Toast{ID: "a", Title: "a", Action: "Undo a", Timeout: 10 * time.Second})
 	ctx.AddToast(Toast{ID: "b", Title: "b", Action: "Undo b", Timeout: 2 * time.Second})
 	tt.Frame()

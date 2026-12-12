@@ -187,10 +187,10 @@ func TestToastInBackground(t *testing.T) {
 	}
 }
 
-// TestToastManager: the newest three toasts show, oldest first; adding
-// one with the ID of a toast showing changes it where it is, its time
-// anew; closing one shows the one waiting; one with a negative Timeout
-// stays; the pointer resting on them stops their time.
+// TestToastManager: with a limit of three, the newest three toasts show,
+// oldest first, a fourth closing the oldest; adding one with the ID of a
+// toast showing changes it where it is, its time anew; one with a
+// negative Timeout stays; the pointer resting on them stops their time.
 func TestToastManager(t *testing.T) {
 	var c *Context
 	tt := NewTester(func() {
@@ -203,6 +203,7 @@ func TestToastManager(t *testing.T) {
 		})
 	}, 400, 300)
 	shown := func() []string { return shownTexts(tt) }
+	handle(func() { c.SetToastLimit(3) })
 	ids := map[string]string{}
 	handle(func() {
 		for _, s := range []string{"A", "B", "C", "D"} {
@@ -238,8 +239,8 @@ func TestToastManager(t *testing.T) {
 	tt.Frame()
 	handle(func() { c.CloseToast(ids["D"]) })
 	tt.Frame()
-	if got := shown(); !slices.Equal(got, []string{"A", "B", "C"}) {
-		t.Errorf("after closing D: %q", got)
+	if got := shown(); !slices.Equal(got, []string{"B", "C"}) {
+		t.Errorf("after closing D (A closed as D came): %q", got)
 	}
 	handle(func() { c.CloseToast("") })
 	tt.Frame()
@@ -266,5 +267,47 @@ func TestToastManager(t *testing.T) {
 	tt.Advance(toastTimeout + time.Second)
 	if got := shown(); len(got) != 0 {
 		t.Errorf("the toast stays after its time: %q", got)
+	}
+}
+
+// TestToastOneAtATime: by default a window shows one toast; a new one
+// takes the place of the one showing, which closes (its OnClose runs) and
+// does not come back as the new one goes.
+func TestToastOneAtATime(t *testing.T) {
+	var c *Context
+	tt := NewTester(func() { c = Current() }, 400, 300)
+	closed := []string{}
+	add := func(s string) {
+		handle(func() { c.AddToast(Toast{Title: s, OnClose: func() { closed = append(closed, s) }}) })
+		tt.Frame()
+	}
+	add("Saved")
+	add("Copied")
+	if got := shownTexts(tt); !slices.Equal(got, []string{"Copied"}) {
+		t.Errorf("two toasts show %q, want the newest alone", got)
+	}
+	if !slices.Equal(closed, []string{"Saved"}) {
+		t.Errorf("closed %q: the one replaced did not close", closed)
+	}
+	tt.Advance(toastTimeout + time.Second)
+	if got := shownTexts(tt); len(got) != 0 {
+		t.Errorf("after the newest went: %q (the one it replaced came back?)", got)
+	}
+	// The same message again shows anew, in its place.
+	add("Saved")
+	add("Saved")
+	if got := shownTexts(tt); !slices.Equal(got, []string{"Saved"}) {
+		t.Errorf("the same toast twice: %q", got)
+	}
+	// SetToastLimit lets them stack, and lowering it closes the oldest.
+	handle(func() { c.SetToastLimit(2) })
+	add("Moved")
+	if got := shownTexts(tt); !slices.Equal(got, []string{"Saved", "Moved"}) {
+		t.Errorf("limit 2: %q", got)
+	}
+	handle(func() { c.SetToastLimit(1) })
+	tt.Frame()
+	if got := shownTexts(tt); !slices.Equal(got, []string{"Moved"}) {
+		t.Errorf("limit back to 1: %q", got)
 	}
 }

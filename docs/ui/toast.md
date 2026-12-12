@@ -27,8 +27,10 @@ ui.Button("Delete").OnClick(func() {
 ```
 
 Adding a toast with an ID already showing replaces it and restarts its
-timer. Up to three toasts show at once (the newest three), while older
-ones wait hidden with their timers still running. Resting the pointer on
+timer. A window shows one toast at a time (`ui.DefaultToastLimit`): a new
+toast takes the place of the one showing, which closes and runs its
+`OnClose`. `c.SetToastLimit(n)` lets up to n stack, the newest above; past
+the limit the oldest closes. Resting the pointer on
 the toasts or focusing a toast's action button pauses all toast timers;
 pressing Escape while focused on a toast's button closes that toast. The
 pointer passes through the area around the toasts to the view behind.

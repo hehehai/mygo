@@ -70,4 +70,4 @@ Base: upstream `v1.0.0-beta.9` (`a2ee2441a`). This branch ports ActNow's fork pa
 - **Rich Text & Markdown Reader**:
   - `ui/richtext`: `EditorOptions.OnPaste`, `Document.AttachmentRect`, click-to-select & corner-drag picture resizing (`TestPasteHook`, `TestImageResizeAndAttachmentRect`)
   - `ui/markdown`: reactive `Options.Highlights` (marked passages), `Options.ContextMenu`, `(*ViewElement).SelectionRange`, `ScrollToSource`, `TextSelecting` (`TestHighlightsAndSelectionRange`)
-
+- **Toasts one at a time** (ActNow apps, as with MyGo 0.10): `ui.DefaultToastLimit` = 1, a new toast closing the one showing; `Context.SetToastLimit(n)` to stack up to n, past which the oldest closes (`TestToastOneAtATime`)

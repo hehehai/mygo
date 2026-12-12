@@ -35,7 +35,8 @@ func TestToast(t *testing.T) {
 	if tt.HasText("Saved") {
 		t.Error("the toast stays after its time")
 	}
-	// The newest three show.
+	// Up to the limit set, the newest three show; the oldest closes.
+	ctx.SetToastLimit(3)
 	for _, s := range []string{"one", "two", "three", "four"} {
 		ctx.AddToast(Toast{Title: s, OnClose: func() { closed++ }})
 	}
@@ -54,6 +55,7 @@ func TestToast(t *testing.T) {
 	if tt.HasText("four") || closed != 4 {
 		t.Errorf("texts %q, %d closed", tt.Texts(), closed)
 	}
+	ctx.SetToastLimit(0) // the default again: one
 	// An action runs and closes it.
 	ctx.ToastAction("Deleted", "Undo", func() { undone++ })
 	tt.Frame()

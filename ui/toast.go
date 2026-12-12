@@ -31,17 +31,19 @@ type Toast struct {
 	OnClose func()
 }
 
-// toastTimeout is how long a toast shows unless it says otherwise, and
-// toastsShown how many show at once, the newest.
-const (
-	toastTimeout = 4 * time.Second
-	toastsShown  = 3
-)
+// toastTimeout is how long a toast shows unless it says otherwise.
+const toastTimeout = 4 * time.Second
+
+// DefaultToastLimit is how many toasts a window shows at once unless
+// SetToastLimit says otherwise: one, a new toast taking the place of the
+// one showing (as the ActNow apps had it with MyGo 0.10).
+const DefaultToastLimit = 1
 
 // Toast shows message near the bottom of the window for a few seconds. A
-// message already showing shows anew; others stack above it, the newest
-// three showing while older ones wait hidden, their time running. Their
-// time stops while the pointer rests on them or the focus is in them.
+// message already showing shows anew; another takes the place of the one
+// showing, which closes (SetToastLimit lets more stack, the newest above).
+// Their time stops while the pointer rests on them or the focus is in
+// them.
 //
 //	ui.Button("Save").OnClick(func() {
 //		app.save()
@@ -95,6 +97,50 @@ type toaster struct {
 	// for the theme's.
 	viewport func(v Element)
 	toast    func(t ToastParts)
+	// limit is how many show at once (SetToastLimit), 0 for
+	// DefaultToastLimit.
+	limit int
+}
+
+// SetToastLimit sets how many toasts the window shows at once, the newest:
+// one more closes the oldest, as its time being over does. n below 1 is
+// DefaultToastLimit.
+//
+//	c.SetToastLimit(3) // stack up to three
+func (c *Context) SetToastLimit(n int) {
+	ts := c.toaster()
+	ts.limit = max(n, 0)
+	if list := ts.list.Peek(); len(list) > ts.max() {
+		ts.drop(list)
+	}
+}
+
+// max is how many toasts show at once.
+func (ts *toaster) max() int {
+	if ts.limit < 1 {
+		return DefaultToastLimit
+	}
+	return ts.limit
+}
+
+// drop closes the oldest of list past the limit, and keeps the rest.
+func (ts *toaster) drop(list []*toastEntry) {
+	n := len(list) - ts.max()
+	if n <= 0 {
+		ts.list.Set(list)
+		return
+	}
+	gone := list[:n]
+	ts.list.Set(slices.Clone(list[n:]))
+	for _, en := range gone {
+		if en.cancel != nil {
+			en.cancel()
+			en.cancel = nil
+		}
+		if en.OnClose != nil {
+			en.OnClose()
+		}
+	}
 }
 
 // toastEntry is a toast showing, or waiting to show, and its time.
@@ -143,16 +189,17 @@ func (ts *toaster) push() {
 	})
 }
 
-// shown returns the toasts that show: the newest.
+// shown returns the toasts that show: the newest, as many as the limit.
 func (ts *toaster) shown() []*toastEntry {
 	l := ts.list.Get()
-	return l[max(len(l)-toastsShown, 0):]
+	return l[max(len(l)-ts.max(), 0):]
 }
 
 // ToastViewportBase shows the window's toasts (Context.Toast, AddToast)
 // without a look, in place of the theme's: viewport gets the column
 // holding them in a layer over the window, to style and place, and toast
-// makes each toast that shows, the newest three, oldest first, filling
+// makes each toast that shows (one, or as many as SetToastLimit says, the
+// newest, oldest first), filling
 // its parts. Call it in the view, before the toasts show; their time
 // stops while the pointer is over the viewport or the focus is on an
 // ActionButton or a CloseButton.
@@ -295,7 +342,8 @@ func (ts *toaster) add(t Toast) {
 	} else {
 		list = append(list, en)
 	}
-	ts.list.Set(list)
+	// Past the limit, the oldest closes: the new one takes its place.
+	ts.drop(list)
 	ts.timers()
 	// Screen readers read it out, as ARIA's status role, after what they
 	// are reading.
