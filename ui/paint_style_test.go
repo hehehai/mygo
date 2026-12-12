@@ -19,11 +19,11 @@ func TestIconRotates(t *testing.T) {
 	}
 	dark := func(img *image.RGBA, x, y int) bool { return img.RGBAAt(x, y).R < 100 }
 	flat, turned := draw(0), draw(90)
-	// The icon is 40 DIPs square, centered across the window at 10.
-	if !dark(flat, 12, 20) || dark(flat, 30, 2) {
+	// The icon is 40 DIPs square, at the window's start (0..40, center 20,20).
+	if !dark(flat, 2, 20) || dark(flat, 20, 2) {
 		t.Error("the icon is not a horizontal bar")
 	}
-	if dark(turned, 12, 20) || !dark(turned, 30, 2) {
+	if dark(turned, 2, 20) || !dark(turned, 20, 2) {
 		t.Error("the icon turned by 90 degrees is not a vertical bar")
 	}
 }
