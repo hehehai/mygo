@@ -228,6 +228,9 @@ func TestPopoverRestoresFocusWithToastViewport(t *testing.T) {
 		Popover(anchor, open, func(Element) { Button("Inside") })
 		ToastViewportBase(func(Element) {}, func(ToastParts) {})
 	}, 400, 300)
+	// A click gives the anchor the focus only under Full Keyboard Access
+	// on macOS (pointerFocusable), as Tab would give it.
+	tt.SetPreferences(Preferences{TextScale: 1, FullKeyboardAccess: true})
 	tt.Click("Open")
 	tt.Key(0, KeyTab)
 	if !tt.Focused("Inside") {
