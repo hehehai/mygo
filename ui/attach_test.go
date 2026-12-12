@@ -127,3 +127,79 @@ func TestAttachAnchorHiddenFirst(t *testing.T) {
 		t.Error("laid out, the panel asks for frames")
 	}
 }
+
+// TestPopoverHorizontalFlipAndClamp checks that PopoverBase flips Start<->End
+// when overflowing the window edge (matching 0.10's alongTarget) before
+// clamping inside the window margin, while Center alignment clamps directly.
+func TestPopoverHorizontalFlipAndClamp(t *testing.T) {
+	t.Run("right edge flips Start to End", func(t *testing.T) {
+		open := NewSignal(true)
+		tt := NewTester(func() {
+			dot := ButtonBase().Label("dot").Style(style.Position(style.Absolute), style.Left(762), style.Top(100), style.Width(24), style.Height(24))
+			PopoverBase(dot, open, func(panel Element) {
+				panel.Label("panel").Style(style.Width(296), style.Height(180))
+			})
+		}, 900, 760)
+		r := box(t, tt, "panel")
+		// Anchor right edge is 762+24=786; flipped End alignment puts panel at 786-296=490.
+		if r.X != 490 || r.X+r.W != 786 {
+			t.Errorf("right-edge popover at x=%v..%v, want 490..786", r.X, r.X+r.W)
+		}
+	})
+
+	t.Run("toolbar right edge flips Start to End instead of clamping to window edge", func(t *testing.T) {
+		open := NewSignal(true)
+		tt := NewTester(func() {
+			btn := ButtonBase().Label("filters").Style(style.Position(style.Absolute), style.Left(1176), style.Top(40), style.Width(60), style.Height(28))
+			PopoverBase(btn, open, func(panel Element) {
+				panel.Label("panel").Style(style.Width(304), style.Height(200))
+			})
+		}, 1280, 860)
+		r := box(t, tt, "panel")
+		if r.X != 932 || r.X+r.W != 1236 {
+			t.Errorf("toolbar popover at x=%v..%v, want 932..1236", r.X, r.X+r.W)
+		}
+	})
+
+	t.Run("left edge flips End to Start", func(t *testing.T) {
+		open := NewSignal(true)
+		tt := NewTester(func() {
+			btn := ButtonBase().Label("left").Style(style.Position(style.Absolute), style.Left(20), style.Top(40), style.Width(40), style.Height(24))
+			PopoverBase(btn, open, func(panel Element) {
+				panel.Label("panel").Style(style.Width(200), style.Height(80))
+			}, Placement{Align: style.End})
+		}, 600, 400)
+		r := box(t, tt, "panel")
+		if r.X != 20 {
+			t.Errorf("left-edge End popover at x=%v, want 20 (flipped to Start)", r.X)
+		}
+	})
+
+	t.Run("wide panel clamps strictly within window margins", func(t *testing.T) {
+		open := NewSignal(true)
+		tt := NewTester(func() {
+			btn := ButtonBase().Label("anchor").Style(style.Position(style.Absolute), style.Left(200), style.Top(40), style.Width(40), style.Height(24))
+			PopoverBase(btn, open, func(panel Element) {
+				panel.Label("panel").Style(style.Width(340), style.Height(80))
+			})
+		}, 360, 400)
+		r := box(t, tt, "panel")
+		if r.X < 4 || r.X+r.W > 356 {
+			t.Errorf("wide popover escaped window margins: x=%v..%v in 360", r.X, r.X+r.W)
+		}
+	})
+
+	t.Run("Center alignment clamps without flipping", func(t *testing.T) {
+		open := NewSignal(true)
+		tt := NewTester(func() {
+			btn := ButtonBase().Label("anchor").Style(style.Position(style.Absolute), style.Left(360), style.Top(40), style.Width(30), style.Height(24))
+			PopoverBase(btn, open, func(panel Element) {
+				panel.Label("panel").Style(style.Width(120), style.Height(60))
+			}, Placement{Align: style.Center})
+		}, 400, 300)
+		r := box(t, tt, "panel")
+		if r.X != 276 {
+			t.Errorf("centered right-edge popover at x=%v, want 276", r.X)
+		}
+	})
+}
