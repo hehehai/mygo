@@ -729,10 +729,10 @@ func newEngine(h host) *engine {
 		prev:         &scene.Scene{},
 		scale:        1,
 		textStyleGen: 1,
-		// Text of the usual size until the desktop tells otherwise; on macOS,
-		// FullKeyboardAccess defaults to false (matching AppKit when
-		// AppleKeyboardUIMode is unset), and true on Windows/Linux.
-		prefs: Preferences{TextScale: 1, FullKeyboardAccess: !macOS},
+		// Text of the usual size until the desktop tells otherwise; real
+		// windows override FullKeyboardAccess from platform.Preferences
+		// (AppleKeyboardUIMode & 2 != 0 on macOS, true on Windows/Linux).
+		prefs: Preferences{TextScale: 1, FullKeyboardAccess: true},
 	}
 	e.lit = e.theme
 	// Id 0 is no node; start with room for a small tree so alloc does not

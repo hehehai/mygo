@@ -386,8 +386,10 @@ func (w *webViews) place() {
 		// where the poses move and scale its box, laid out at its own
 		// size: a picture of it, as the platform shows it.
 		lw, lh := b.W, b.H
+		isPosed := false
 		posed := func(r Rect) Rect { return r }
 		if lb, sb := e.absRect(we.id), e.shownBox(we.id); lb != sb && lb.W > 0 && lb.H > 0 {
+			isPosed = true
 			sx, sy := sb.W/lb.W, sb.H/lb.H
 			posed = func(r Rect) Rect { return Rect{sb.X + (r.X-lb.X)*sx, sb.Y + (r.Y-lb.Y)*sy, r.W * sx, r.H * sy} }
 		}
@@ -402,6 +404,9 @@ func (w *webViews) place() {
 			return Rect{round(r.X*s) / s, round(r.Y*s) / s, round((r.X+r.W)*s)/s - round(r.X*s)/s, round((r.Y+r.H)*s)/s - round(r.Y*s)/s}
 		}
 		b, clip = px(b), px(clip)
+		if !isPosed {
+			lw, lh = b.W, b.H
+		}
 		// WebKit lays a page out in whole points: round layout width/height
 		// up to whole points and scale frame accordingly; clip stays the hole.
 		whole := func(v float32) float32 { return float32(math.Ceil(float64(v - 1e-3))) }
