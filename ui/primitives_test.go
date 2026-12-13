@@ -323,8 +323,9 @@ func TestAttachTo(t *testing.T) {
 	if r := box(t, tt, "panel"); r.X != 140 || r.Y != 95 {
 		t.Errorf("to the right: %v", r)
 	}
-	// Near the right edge it goes to the left, and the panel below moves
-	// along to stay in the window, 4 DIPs from its edge (Placement).
+	// Near the right edge it goes to the left, and the panel below flips
+	// Start->End to align its right edge with the anchor's (as 0.10's
+	// alongTarget did) while staying within 4 DIPs of the window edge.
 	left.Set(350)
 	tt.Frame()
 	tt.Frame()
@@ -334,7 +335,7 @@ func TestAttachTo(t *testing.T) {
 	place.Set(Placement{Side: SideBottom, Offset: 4})
 	tt.Frame()
 	tt.Frame()
-	if r := box(t, tt, "panel"); r.X != 336 || r.Y != 124 {
+	if r := box(t, tt, "panel"); r.X != 330 || r.Y != 124 {
 		t.Errorf("below near the right edge: %v", r)
 	}
 	// Above, where there is no room below, apart by its offset.

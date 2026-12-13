@@ -47,10 +47,9 @@ func TestIconTakesTheTextColorAndSize(t *testing.T) {
 	if plain.W != theme.FontSize || plain.H != theme.FontSize {
 		t.Errorf("an icon is %vx%v, not the font size, %v", plain.W, plain.H, theme.FontSize)
 	}
-	// It centers itself across its column, and does not stretch
-	// (docs/ui/icon.md).
-	if plain.X != 10+(180-plain.W)/2 {
-		t.Errorf("an icon does not center itself across its column: at %v", plain.X)
+	// It aligns with its column's start and does not stretch (as in 0.10).
+	if plain.X != 10 {
+		t.Errorf("an icon does not align to start without stretching: at %v", plain.X)
 	}
 	inherited := box(t, tt, "inherited")
 	if inherited.W != 24 || inherited.H != 24 {
@@ -74,6 +73,57 @@ func TestIconTakesTheTextColorAndSize(t *testing.T) {
 	}
 	if c := img.RGBAAt(int(sized.X+20), int(sized.Y+10)); c != (color.RGBA{0, 0, 255, 255}) {
 		t.Errorf("the icon is not centered: %v", c)
+	}
+}
+
+// TestIconRespectsParentAlignment checks that Icon inherits its parent's
+// cross-axis alignment (so Row(Align(Start)) top-aligns an icon with
+// multi-line text), while built-in centered rows such as Button still
+// vertically center icons and Grid cells do not stretch them.
+func TestIconRespectsParentAlignment(t *testing.T) {
+	square := MustParseSVG([]byte(squareSrc))
+	tt := NewTester(func() {
+		Column().Style(style.Width(220), style.Padding(10), style.Gap(12), style.Align(style.Start)).Children(func() {
+			Row().Style(style.Width(180), style.Gap(8), style.Align(style.Start)).Children(func() {
+				Icon(square).Label("start-icon")
+				Text("This description wraps across multiple lines inside the row so it is much taller than the icon.").
+					Label("start-text").Style(style.Grow(1), style.MinWidth(0))
+			})
+			Row().Style(style.Gap(8), style.Align(style.Center)).Children(func() {
+				Icon(square).Label("center-icon")
+				Box().Label("center-tall").Style(style.Width(40), style.Height(40))
+			})
+			Button("").Label("save-btn").Style(style.Height(36)).Children(func() {
+				Icon(square).Label("btn-icon")
+				Text("Save")
+			})
+			Box().Style(style.Columns(style.Tracks(style.Fr(1))), style.Rows(style.Tracks(style.Fixed(40))), style.Width(120)).Children(func() {
+				Icon(square).Label("grid-icon")
+			})
+		})
+	}, 260, 320)
+	theme := tt.e.theme
+	sIcon := box(t, tt, "start-icon")
+	sText := box(t, tt, "start-text")
+	if sText.H <= sIcon.H*1.5 {
+		t.Fatalf("expected multi-line text taller than icon, got text=%v icon=%v", sText.H, sIcon.H)
+	}
+	if sIcon.Y != sText.Y {
+		t.Errorf("Row(Align(Start)) icon top=%v != text top=%v", sIcon.Y, sText.Y)
+	}
+	cIcon := box(t, tt, "center-icon")
+	cTall := box(t, tt, "center-tall")
+	if want := cTall.Y + (cTall.H-cIcon.H)/2; cIcon.Y < want-1 || cIcon.Y > want+1 {
+		t.Errorf("Row(Align(Center)) icon y=%v, want ~%v", cIcon.Y, want)
+	}
+	btn := box(t, tt, "save-btn")
+	bIcon := box(t, tt, "btn-icon")
+	if want := btn.Y + (btn.H-bIcon.H)/2; bIcon.Y < want-1 || bIcon.Y > want+1 {
+		t.Errorf("Button icon y=%v, want ~%v (btn=%v)", bIcon.Y, want, btn)
+	}
+	gIcon := box(t, tt, "grid-icon")
+	if gIcon.W != theme.FontSize || gIcon.H != theme.FontSize {
+		t.Errorf("Grid icon stretched to %vx%v, want %vx%v", gIcon.W, gIcon.H, theme.FontSize, theme.FontSize)
 	}
 }
 

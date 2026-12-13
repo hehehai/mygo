@@ -592,7 +592,6 @@ func newIcon() *iconState {
 	// Assistive technology reads one with a Label as an image, and skips
 	// one without, which only decorates.
 	el.Role(RoleImage)
-	el.baseStyle(style.AlignSelf(style.Center))
 	el.Draw(func(p *Painter, r Rect) {
 		c := e.textStyleOf(id).color
 		if st.paint == nil || !st.paint(p, r, c) {

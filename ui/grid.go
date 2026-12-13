@@ -166,17 +166,18 @@ func (g *gridState) GridBegin(gid uint32) (*gridlayout.Grid, []gridlayout.Item, 
 				hasOrder = true
 			}
 		}
+		isIcon := e.isIcon(c)
 		if cm.flags&(lmFixedW|lmHasMinMaxW|lmHasMargin) == lmFixedW {
 			it.Flags |= gridlayout.ItemFixedW
 			it.FixedW = cm.w
-		} else if cm.flags&(lmFixedW|lmPctW|lmIntrinsicW|lmHasMinMaxW|lmHasMargin) == 0 {
+		} else if cm.flags&(lmFixedW|lmPctW|lmIntrinsicW|lmHasMinMaxW|lmHasMargin) == 0 && !isIcon {
 			it.Flags |= gridlayout.ItemStretchW
 			it.FixedW = cm.padL + cm.padR
 		}
 		if cm.flags&(lmFixedH|lmHasMinMaxH|lmHasMargin) == lmFixedH {
 			it.Flags |= gridlayout.ItemFixedH
 			it.FixedH = cm.h
-		} else if cm.flags&(lmFixedH|lmPctH|lmIntrinsicH|lmHasMinMaxH|lmHasMargin|lmHasAspect) == 0 {
+		} else if cm.flags&(lmFixedH|lmPctH|lmIntrinsicH|lmHasMinMaxH|lmHasMargin|lmHasAspect) == 0 && !isIcon {
 			it.Flags |= gridlayout.ItemStretchH
 			it.FixedH = cm.padT + cm.padB
 		}
@@ -331,13 +332,14 @@ func (g *gridState) GridWidth(k int, w float32, stretch bool) float32 {
 	if cm.flags&(lmFixedW|lmHasMinMaxW|lmHasMargin) == lmFixedW {
 		return cm.w
 	}
-	if cm.flags&(lmFixedW|lmPctW|lmIntrinsicW|lmHasMinMaxW|lmHasMargin) == 0 && stretch {
+	isIcon := e.isIcon(c)
+	if cm.flags&(lmFixedW|lmPctW|lmIntrinsicW|lmHasMinMaxW|lmHasMargin) == 0 && stretch && !isIcon {
 		return max(w, cm.padL+cm.padR)
 	}
 	cs := e.style(c)
 	mx, _, _, _ := gridMargins(cs)
 	room := max(w-mx, 0)
-	if _, set := cs.Width.Resolve(w); stretch && !set && !cs.Width.IsIntrinsic() {
+	if _, set := cs.Width.Resolve(w); stretch && !set && !cs.Width.IsIntrinsic() && !isIcon {
 		return e.clampWFor(c, cs, room, w) + mx
 	}
 	v := e.measureWidth(c, room)
@@ -350,7 +352,8 @@ func (g *gridState) GridHeight(k int, w, ah float32, stretch bool) float32 {
 	if cm.flags&(lmFixedH|lmHasMinMaxH|lmHasMargin) == lmFixedH {
 		return cm.h
 	}
-	if cm.flags&(lmFixedH|lmPctH|lmIntrinsicH|lmHasMinMaxH|lmHasMargin|lmHasAspect) == 0 && stretch && ah < inf {
+	isIcon := e.isIcon(c)
+	if cm.flags&(lmFixedH|lmPctH|lmIntrinsicH|lmHasMinMaxH|lmHasMargin|lmHasAspect) == 0 && stretch && ah < inf && !isIcon {
 		return max(ah, cm.padT+cm.padB)
 	}
 	cs := e.style(c)
@@ -359,7 +362,7 @@ func (g *gridState) GridHeight(k int, w, ah float32, stretch bool) float32 {
 	if ah < inf {
 		room = max(ah-my, 0)
 	}
-	if _, set := cs.Height.Resolve(ah); stretch && !set && !cs.Height.IsIntrinsic() && ah < inf && cs.AspectRatio == 0 {
+	if _, set := cs.Height.Resolve(ah); stretch && !set && !cs.Height.IsIntrinsic() && ah < inf && cs.AspectRatio == 0 && !isIcon {
 		return e.clampHFor(c, cs, room, max(w-mx, 0), ah) + my
 	}
 	if _, set := cs.Width.Resolve(1); set {

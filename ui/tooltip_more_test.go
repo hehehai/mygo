@@ -541,3 +541,51 @@ func TestTooltipTakesNoWheel(t *testing.T) {
 		t.Error("the wheel over the tip did not scroll the content under it")
 	}
 }
+
+// TestTooltipEscapeDoesNotSwallowOverlayAndWindowShortcuts: Escape hides
+// a visible passive hover tooltip without swallowing an OverlayShortcut or
+// window Shortcut underneath it (actnow.16 port).
+func TestTooltipEscapeDoesNotSwallowOverlayAndWindowShortcuts(t *testing.T) {
+	overlayEsc := 0
+	tt1 := NewTester(func() {
+		Column().Style(style.Padding(40)).OverlayShortcut(0, KeyEscape, func() {
+			overlayEsc++
+		}).Children(func() {
+			Button("Save").Tooltip("Saves the file")
+		})
+	}, 400, 300)
+	tt1.Hover("Save")
+	tt1.Advance(time.Second)
+	if !tt1.HasText("Saves the file") {
+		t.Fatalf("tooltip did not show: texts %q", tt1.Texts())
+	}
+	tt1.Key(0, KeyEscape)
+	if tt1.HasText("Saves the file") {
+		t.Error("tooltip still shown after Escape (overlay)")
+	}
+	if overlayEsc != 1 {
+		t.Errorf("OverlayShortcut(Escape) count = %d, want 1", overlayEsc)
+	}
+
+	winEsc := 0
+	tt2 := NewTester(func() {
+		Shortcut(0, KeyEscape, func() {
+			winEsc++
+		})
+		Column().Style(style.Padding(40)).Children(func() {
+			Button("Save").Tooltip("Saves the file")
+		})
+	}, 400, 300)
+	tt2.Hover("Save")
+	tt2.Advance(time.Second)
+	if !tt2.HasText("Saves the file") {
+		t.Fatalf("tooltip did not show: texts %q", tt2.Texts())
+	}
+	tt2.Key(0, KeyEscape)
+	if tt2.HasText("Saves the file") {
+		t.Error("tooltip still shown after Escape (window shortcut)")
+	}
+	if winEsc != 1 {
+		t.Errorf("Shortcut(Escape) count = %d, want 1", winEsc)
+	}
+}
