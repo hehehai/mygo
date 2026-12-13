@@ -273,6 +273,9 @@ func TestPopoverFollowsItsAnchor(t *testing.T) {
 			})
 		})
 	}, 500, 300)
+	// A click gives the anchor button the focus only under Full Keyboard
+	// Access on macOS (pointerFocusable), as Tab would give it.
+	tt.SetPreferences(Preferences{TextScale: 1, FullKeyboardAccess: true})
 	tt.Click("Menu")
 	var order []string
 	for range 4 {
