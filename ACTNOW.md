@@ -71,3 +71,7 @@ Base: upstream `v1.0.0-beta.9` (`a2ee2441a`). This branch ports ActNow's fork pa
   - `ui/richtext`: `EditorOptions.OnPaste`, `Document.AttachmentRect`, click-to-select & corner-drag picture resizing (`TestPasteHook`, `TestImageResizeAndAttachmentRect`)
   - `ui/markdown`: reactive `Options.Highlights` (marked passages), `Options.ContextMenu`, `(*ViewElement).SelectionRange`, `ScrollToSource`, `TextSelecting` (`TestHighlightsAndSelectionRange`)
 - **Toasts one at a time** (ActNow apps, as with MyGo 0.10): `ui.DefaultToastLimit` = 1, a new toast closing the one showing; `Context.SetToastLimit(n)` to stack up to n, past which the oldest closes (`TestToastOneAtATime`)
+
+## Tags on this line (`feat/mygo-v1-full`)
+
+- `v1.0.0-beta.9-actnow.1-full.1` (on `2721a3e4a`, ACTNOW.md only on top): the `feat/mygo-v1-full` line, based on `v1.0.0-beta.9-actnow.1` (`b589c856e`). It does **not** contain `v1.0.0-beta.9-actnow.2`–`.4` (the `pi/mygo-v1-actnow4` line: Escape dismissing hover tooltips, the stray `.test` binaries removed, Icon parent alignment and Popover Start/End flip-before-clamp), which forked from `actnow.1` in parallel; joining the two lines is a later task. Its own commits after `actnow.1`: `16c4d8677` (`ui.Render` thread-safe), `59cb08174` (AppleKeyboardUIMode click focus), `d874d35d8` (`ThemeScope`, `SidebarItem.IconColor`), `cb7f17704` (uivet warnings), `8754b7b59` (one toast at a time), `2721a3e4a` (Full Keyboard Access test). Inboxly `0.1.0-beta.12` is built on it.
