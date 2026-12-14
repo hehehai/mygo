@@ -80,3 +80,7 @@ Base: upstream `v1.0.0-beta.9` (`a2ee2441a`). This branch ports ActNow's fork pa
   - `style.Blur` / `internal/raster/blur.go`: byte-for-byte identical to 0.10 (`main`) across `internal/raster/{blur,effect,raster}.go` and GPU shaders (`metal/shader.metal`, `d3d11/shader.hlsl`); implements CSS `filter: blur()` transparent outer feathering enforced by `TestImageBlur` / `TestBlur` / `TestStyleBlurWithoutTransitions`. Edge-free blurred backgrounds inside clipped cards should over-bleed by `-2*sigma..-3*sigma` inside `Overflow(Clip)` at the app layer.
   - `ui.Table` / `ui.TextInput` / `ui.TextArea` default heights: upstream 1.0 contracts (`Table` fixed 32 DIP default row height vs 0.10 dynamic `MinHeight(32)+PaddingY(6)`, opt-in via `.RowHeight(0)`; `TextInput` `inputStyle` `MinHeight(28)` vs 0.10 no `MinHeight`, opt-out via `style.MinHeight(0)` on compact inputs; `TextArea` `MinHeight(80)` same as 0.10 `t.Space(20)`).
 
+
+### Unreleased (based on `v1.0.0-beta.9-actnow.4`)
+
+- **SQLite read snapshots** (`plugins/sqlite`): Go-only `DB.ReadOnly` and `DB.ReadSnapshot` for bounded queries on one read-only WAL snapshot. The caller returns the next statement from a synchronous callback under the connection gate; no transaction handle, IPC binding or native ABI change. Refto uses this to hydrate ordered item keys in batches (`TestReadSnapshot`, `TestReadSnapshotExit`).
