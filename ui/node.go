@@ -606,6 +606,12 @@ func (e *engine) retire(id nodeID) {
 		e.groups.retired(e, id)
 	}
 	if x := e.ext[id]; x != nil {
+		// The group's private layer will not be reused by this node. A
+		// renderer can let it go once no frame draws it, before the GC
+		// notices the small Go object behind a large GPU texture.
+		if st := x.fading; st != nil && st.img != nil {
+			st.img.Transient = true
+		}
 		if x.owner != nil {
 			x.owner.Dispose()
 		}

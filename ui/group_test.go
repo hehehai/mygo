@@ -387,3 +387,28 @@ func TestOverlapping(t *testing.T) {
 		t.Error("boxes overlapping out of the clip overlap")
 	}
 }
+
+// A live group's texture stays, even when it is not repainted. Once
+// retired, the renderer needn't wait for a GC to free it.
+func TestOpacityGroupRetired(t *testing.T) {
+	show := NewSignal(true)
+	tt := NewTester(func() {
+		Show(show, func() {
+			Column().Style(style.Width(32), style.Height(32), style.Opacity(0.4), style.Background(style.RGB(80, 20, 24))).Children(func() {
+				Box().Style(style.Width(16), style.Height(16), style.Background(style.RGB(100, 200, 255)))
+			})
+		})
+	}, 32, 32)
+	defer tt.Close()
+	tt.Frame()
+	var img *scene.Image
+	tt.scene().EachCanvas(func(c *scene.Image) { img = c })
+	if img == nil || img.Transient {
+		t.Fatal("missing retained opacity group")
+	}
+	show.Set(false)
+	tt.Frame()
+	if !img.Transient || layered(tt) {
+		t.Fatal("opacity group retained after removal")
+	}
+}
