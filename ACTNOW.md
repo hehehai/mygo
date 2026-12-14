@@ -84,3 +84,4 @@ Base: upstream `v1.0.0-beta.9` (`a2ee2441a`). This branch ports ActNow's fork pa
 ### Unreleased (based on `v1.0.0-beta.9-actnow.4`)
 
 - **SQLite read snapshots** (`plugins/sqlite`): Go-only `DB.ReadOnly` and `DB.ReadSnapshot` for bounded queries on one read-only WAL snapshot. The caller returns the next statement from a synchronous callback under the connection gate; no transaction handle, IPC binding or native ABI change. Refto uses this to hydrate ordered item keys in batches (`TestReadSnapshot`, `TestReadSnapshotExit`).
+- **SQLite typed reads** (`plugins/sqlite`): Go-only `DB.Scan` and `DB.ScanSnapshot` for Refto listings. Decode bounded Conn_Run replies one row at a time, avoiding the full Go value matrix and per-cell boxing. No generated, native ABI or IPC changes. See `TestScanValues`, `TestScanSnapshot` and `TestScanClose`.
