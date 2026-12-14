@@ -3,6 +3,7 @@
 package metal
 
 import (
+	"bytes"
 	"runtime"
 	"testing"
 
@@ -84,4 +85,62 @@ func TestTransientCanvas(t *testing.T) {
 	}
 	runtime.KeepAlive(layer)
 	runtime.KeepAlive(kept)
+}
+
+// A busy scroll may replace several screens of layers long before a
+// periodic sweep. Retired layers go, not a live layer or a cached canvas.
+func TestCanvasChurn(t *testing.T) {
+	r, err := newRenderer()
+	if err != nil {
+		t.Skip("no Metal:", err)
+	}
+	defer r.Release()
+	draw := func(s *scene.Scene) []byte {
+		t.Helper()
+		pix, err := r.renderOffscreen(s)
+		if err != nil {
+			t.Fatal(err)
+		}
+		r.sweepIfDue()
+		return pix
+	}
+	s := gputest.CanvasScene()
+	before := draw(s)
+	var kept []*scene.Image
+	s.EachCanvas(func(c *scene.Image) {
+		kept = append(kept, c)
+		for _, n := range r.canvases[c.ID()].instCaps {
+			if n > 64 {
+				t.Errorf("small canvas reserved %d instances", n)
+			}
+		}
+	})
+	var layers []*scene.Image
+	for range 12 {
+		b := &scene.Scene{Width: 16, Height: 16}
+		for range 16 {
+			layer := scene.NewCanvas(16, 16)
+			layer.Transient = true
+			b.Canvases = append(b.Canvases, layer)
+		}
+		draw(b)
+		layers = append(layers, b.Canvases...)
+		for _, live := range b.Canvases {
+			if r.canvases[live.ID()] == nil {
+				t.Fatal("lost a canvas of this frame")
+			}
+		}
+	}
+	if r.canvases[layers[0].ID()] != nil {
+		t.Fatal("kept transient canvas until periodic sweep")
+	}
+	for _, c := range kept {
+		if r.canvases[c.ID()] == nil {
+			t.Fatal("lost a cached canvas")
+		}
+	}
+	if after := draw(s); !bytes.Equal(before, after) {
+		t.Fatal("sweep changed canvas pixels")
+	}
+	runtime.KeepAlive(layers)
 }

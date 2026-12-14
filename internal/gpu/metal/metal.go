@@ -510,6 +510,8 @@ type Renderer struct {
 	// layers avoid reallocating full-screen textures on every transition.
 	canvases   map[uint64]*canvasTexture
 	canvasPool []*canvasTexture
+	// newCanvases counts the canvases made since the last canvas sweep.
+	newCanvases int
 	// atlases are the atlases of the frame being drawn, which mask and
 	// color hold: a canvas's scene may draw from its own (scene.Scene.Own).
 	atlases [2]*scene.Atlas
@@ -1366,6 +1368,7 @@ func (r *Renderer) drawCanvas(cb id, c *scene.Image) error {
 		t.canvas = weak.Make(c)
 		t.ver = 0
 		r.canvases[c.ID()] = t
+		r.newCanvases++
 	}
 	t.lastFrame = r.frame
 	if t.tex != 0 && t.w == c.W && t.h == c.H && t.ver == c.Version() {
@@ -1457,7 +1460,13 @@ func (r *Renderer) build(cb id, s *scene.Scene, d *drawState) (*scene.Scene, err
 	instCap := &d.instCaps[r.inUse]
 	if n := len(d.b.Instances); n > *instCap {
 		release(instBuf)
-		capacity := max(n*3/2, 1024)
+		// A small layer (e.g. a fading card) can have only a few
+		// dozen instances. Reserve the full 1024 only for the window.
+		floor := 1024
+		if d != &r.drawState {
+			floor = 64
+		}
+		capacity := max(n*3/2, floor)
 		*instBuf = send(r.device, "newBufferWithLength:options:", uintptr(capacity*gpu.InstanceSize), 0) // shared storage
 		if *instBuf == 0 {
 			*instCap = 0
@@ -2263,6 +2272,8 @@ func (r *Renderer) releaseTextures() {
 		t.drawState.release()
 	}
 	r.canvasPool = nil
+
+	r.newCanvases = 0
 	r.drawState.release()
 	for i := range r.blurred {
 		release(&r.blurred[i].tex)
@@ -2538,6 +2549,11 @@ func (r *Renderer) sweepIfDue() {
 	if r.frame-r.swept >= sweepEvery {
 		r.swept = r.frame
 		r.sweep()
+	} else if r.newCanvases >= max(64, len(r.canvases)/2) {
+		// A scrolling grid can retire dozens of layers per frame. Don't
+		// keep 120 frames of them, or scan a large stable cache for a
+		// handful of new canvases. Committed buffers retain their draws.
+		r.sweepCanvases()
 	}
 }
 
@@ -2561,6 +2577,12 @@ func (r *Renderer) sweep() {
 		t.drawState.release()
 		return true
 	})
+
+	r.sweepCanvases()
+}
+
+func (r *Renderer) sweepCanvases() {
+	r.newCanvases = 0
 	for key, t := range r.canvases {
 		if c := t.canvas.Value(); c == nil || c.Transient && t.lastFrame != r.frame {
 			delete(r.canvases, key)
