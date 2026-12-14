@@ -362,3 +362,141 @@ func TestDiskReadOnlyAndBusy(t *testing.T) {
 		t.Fatalf("busy cancellation: %v", err)
 	}
 }
+
+func TestReadSnapshot(t *testing.T) {
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	path := filepath.Join(t.TempDir(), "snap.db")
+	w := testDB(t, path)
+	query(t, w, "PRAGMA journal_mode=WAL")
+	execute(t, w, "CREATE TABLE t(v INTEGER)")
+	execute(t, w, "INSERT INTO t VALUES (1),(2)")
+	r, err := Open(ctx, path, OpenOptions{ReadOnly: true})
+	if err != nil {
+		t.Fatal(err)
+	}
+	defer r.Close()
+	s := Statement{SQL: "SELECT v FROM t ORDER BY v"}
+	calls := 0
+	err = r.ReadSnapshot(ctx, s, func(rows Rows) (*Statement, error) {
+		if !reflect.DeepEqual(rows.Values, [][]any{{int64(1)}, {int64(2)}}) {
+			t.Fatalf("snapshot changed: %v", rows)
+		}
+		calls++
+		if calls == 1 {
+			execute(t, w, "UPDATE t SET v=3 WHERE v=1")
+			execute(t, w, "DELETE FROM t WHERE v=2")
+			return &s, nil
+		}
+		return nil, nil
+	})
+	if err != nil || calls != 2 {
+		t.Fatalf("calls=%d err=%v", calls, err)
+	}
+	check := func() {
+		rows, err := r.Query(ctx, s.SQL)
+		if err != nil || !reflect.DeepEqual(rows.Values, [][]any{{int64(3)}}) {
+			t.Fatalf("after snapshot: %v, %v", rows, err)
+		}
+	}
+	check()
+	stop := errors.New("stop")
+	fail := func(Rows) (*Statement, error) { return nil, stop }
+	if err := w.ReadSnapshot(ctx, s, fail); err == nil || errors.Is(err, stop) {
+		t.Fatal("writable connection accepted")
+	}
+	if err := r.ReadSnapshot(ctx, s, fail); !errors.Is(err, stop) {
+		t.Fatal(err)
+	}
+	check()
+	c, abort := context.WithCancel(ctx)
+	defer abort()
+	if err := r.ReadSnapshot(c, s, func(Rows) (*Statement, error) { abort(); return &s, nil }); !errors.Is(err, context.Canceled) {
+		t.Fatal(err)
+	}
+	check()
+	for _, sql := range []string{"DELETE FROM t", "COMMIT", "SELECT * FROM missing"} {
+		if err := r.ReadSnapshot(ctx, Statement{SQL: sql}, fail); err == nil || errors.Is(err, stop) {
+			t.Fatalf("invalid statement accepted: %s", sql)
+		}
+		check()
+	}
+	func() {
+		defer func() {
+			if recover() != stop {
+				t.Fatal("missing panic")
+			}
+		}()
+		_ = r.ReadSnapshot(ctx, s, func(Rows) (*Statement, error) { panic(stop) })
+	}()
+	check()
+}
+
+// A rollback that leaves a transaction active must retire the connection.
+type failedRollback struct{ sqlitecore.Conn }
+
+func (c failedRollback) Control(sql string) error {
+	if sql == "ROLLBACK" {
+		return errors.New("rollback failed")
+	}
+	return c.Conn.Control(sql)
+}
+
+func TestReadSnapshotExit(t *testing.T) {
+	path := filepath.Join(t.TempDir(), "exit.db")
+	execute(t, testDB(t, path), "CREATE TABLE t(v)")
+	open := func(t *testing.T) *DB {
+		r, err := Open(context.Background(), path, OpenOptions{ReadOnly: true})
+		if err != nil {
+			t.Fatal(err)
+		}
+		t.Cleanup(func() {
+			if err := r.Close(); err != nil {
+				t.Fatal(err)
+			}
+		})
+		return r
+	}
+	s := Statement{SQL: "SELECT * FROM t"}
+	t.Run("rollback failure", func(t *testing.T) {
+		r := open(t)
+		r.conn = failedRollback{r.conn}
+		err := r.ReadSnapshot(context.Background(), s, func(Rows) (*Statement, error) { return nil, nil })
+		if err == nil || !strings.Contains(err.Error(), "rollback failed") {
+			t.Fatal(err)
+		}
+		if _, err := r.Query(context.Background(), s.SQL); !errors.Is(err, ErrClosed) {
+			t.Fatal(err)
+		}
+	})
+	t.Run("interrupt", func(t *testing.T) {
+		r := open(t)
+		ctx, cancel := context.WithTimeout(context.Background(), 25*time.Millisecond)
+		defer cancel()
+		err := r.ReadSnapshot(ctx, s, func(Rows) (*Statement, error) { return &Statement{SQL: endlessQuery}, nil })
+		if !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatal(err)
+		}
+		query(t, r, s.SQL)
+	})
+	t.Run("close", func(t *testing.T) {
+		r := open(t)
+		started := make(chan struct{})
+		done := make(chan error, 1)
+		go func() {
+			done <- r.ReadSnapshot(context.Background(), s, func(Rows) (*Statement, error) { close(started); return &Statement{SQL: endlessQuery}, nil })
+		}()
+		<-started
+		ctx, cancel := context.WithTimeout(context.Background(), 20*time.Millisecond)
+		defer cancel()
+		if _, err := r.Query(ctx, s.SQL); !errors.Is(err, context.DeadlineExceeded) {
+			t.Fatal(err)
+		}
+		if err := r.Close(); err != nil {
+			t.Fatal(err)
+		}
+		if err := <-done; !errors.Is(err, ErrClosed) {
+			t.Fatal(err)
+		}
+	})
+}

@@ -64,10 +64,11 @@ type Statement struct {
 // goroutine; operations serialize on the connection and may be canceled
 // while waiting for it. Use Transaction for atomic groups of statements.
 type DB struct {
-	gate   chan struct{}
-	life   context.Context
-	cancel context.CancelFunc
-	conn   sqlitecore.Conn // guarded by gate; nil once closed
+	readOnly bool
+	gate     chan struct{}
+	life     context.Context
+	cancel   context.CancelFunc
+	conn     sqlitecore.Conn // guarded by gate; nil once closed
 }
 
 var engine = sync.OnceValues(sqlitecore.NewEngine)
@@ -111,7 +112,7 @@ func Open(ctx context.Context, path string, opts OpenOptions) (*DB, error) {
 		return nil, sqliteError(err)
 	}
 	life, cancel := context.WithCancel(context.Background())
-	db := &DB{conn: conn, gate: make(chan struct{}, 1), life: life, cancel: cancel}
+	db := &DB{readOnly: opts.ReadOnly, conn: conn, gate: make(chan struct{}, 1), life: life, cancel: cancel}
 	db.gate <- struct{}{}
 	if err := ctx.Err(); err != nil {
 		db.Close()
@@ -158,6 +159,68 @@ func (d *DB) Query(ctx context.Context, sql string, args ...any) (rows Rows, err
 		return e
 	})
 	return
+}
+
+// ReadOnly reports whether Open was asked for a read-only connection.
+func (d *DB) ReadOnly() bool { return d.readOnly }
+
+// ReadSnapshot runs queries on a read-only connection under one deferred
+// transaction. Each query still copies its result; bound the queries when
+// reading wide rows. The first read establishes the snapshot. next receives
+// each result synchronously and returns the next query, or nil to stop.
+// It holds this connection's gate; do not call back into d or wait for an
+// operation on d. No transaction handle can escape to another goroutine.
+// Return promptly: cancellation interrupts SQL, not the callback. A snapshot
+// is always rolled back, including on error or panic. As with Query, pass
+// only trusted SQL (a read-only database does not prevent session pragmas).
+func (d *DB) ReadSnapshot(ctx context.Context, first Statement, next func(Rows) (*Statement, error)) error {
+	return d.operation(ctx, func(detach func()) (err error) {
+		if !d.readOnly || next == nil {
+			return errors.New("sqlite: ReadSnapshot requires a read-only connection and callback")
+		}
+		if err = d.control("BEGIN DEFERRED"); err != nil {
+			return err
+		}
+		defer func() {
+			detach()
+			if d.conn.Autocommit() { // an interrupt may have rolled it back
+				return
+			}
+			if rollback := d.control("ROLLBACK"); rollback != nil {
+				err = errors.Join(err, rollback)
+				if !d.conn.Autocommit() {
+					// Leave the connection closed (operation and Close both check conn).
+					err = errors.Join(err, d.conn.Close())
+					d.conn = nil
+				}
+			}
+		}()
+		for s := &first; ; {
+			if err = ctx.Err(); err != nil {
+				return err
+			}
+			if d.life.Err() != nil {
+				return ErrClosed
+			}
+			if s == nil {
+				return nil
+			}
+			_, rows, err := d.run(s.SQL, s.Args, true)
+			if err != nil {
+				return err
+			}
+			if err = ctx.Err(); err != nil {
+				return err
+			}
+			if d.life.Err() != nil {
+				return ErrClosed
+			}
+			s, err = next(rows)
+			if err != nil {
+				return err
+			}
+		}
+	})
 }
 
 // Transaction runs statements under BEGIN IMMEDIATE, without interleaving
