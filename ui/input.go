@@ -14,6 +14,20 @@ import (
 // macOS is set on macOS, where Control-click is a right-click.
 const macOS = runtime.GOOS == "darwin"
 
+// hasContextMenu reports whether id or an ancestor has a context menu
+// without encountering a disabled element first (matching contextMenu).
+func (e *engine) hasContextMenu(id nodeID) bool {
+	for at := id; at != 0; at = e.n(at).parent {
+		if e.n(at).flags&flagDisabled != 0 {
+			return false
+		}
+		if x := e.ext[at]; x != nil && x.more.onMenu != nil {
+			return true
+		}
+	}
+	return false
+}
+
 // contextMenu opens the context menu of id or the innermost element
 // around it with one at p, for the keyboard when keys is set, and reports
 // whether there was one.
@@ -191,13 +205,13 @@ func (e *engine) byPosition(ev *platform.SurfaceEvent) {
 	k := Key(ev.PhysicalKey)
 	i := slices.Index(e.byPos, k)
 	switch ev.Kind {
-	case platform.KeyPressed:
+	case platform.KeyPressed, platform.WebViewKey:
 		if platform.KeyByPosition(ev.Key, ev.PhysicalKey, ev.Mods) {
 			ev.Key = ev.PhysicalKey
-			if i < 0 {
+			if ev.Kind == platform.KeyPressed && i < 0 {
 				e.byPos = append(e.byPos, k)
 			}
-		} else if i >= 0 && !ev.Repeat {
+		} else if ev.Kind == platform.KeyPressed && i >= 0 && !ev.Repeat {
 			// Pressed again without the modifier: its release ends that.
 			e.byPos = slices.Delete(e.byPos, i, i+1)
 		}
@@ -449,7 +463,7 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 		}
 		defer e.insp.handled()
 	}
-	if ev.Kind == platform.KeyPressed || ev.Kind == platform.KeyReleased || ev.Kind == platform.SurfaceBlur {
+	if ev.Kind == platform.KeyPressed || ev.Kind == platform.KeyReleased || ev.Kind == platform.WebViewKey || ev.Kind == platform.SurfaceBlur {
 		e.byPosition(&ev)
 	}
 	for _, w := range e.watchers {
@@ -1021,13 +1035,6 @@ func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 	}
 	id := e.hit(p)
 	deep := e.pressHit(p)
-	// The secondary button, or Control with the primary one on macOS,
-	// opens the innermost context menu.
-	if button == 1 || button == 0 && mods&Ctrl != 0 && macOS {
-		if e.contextMenu(deep, p, false) {
-			return
-		}
-	}
 	if id != 0 {
 		// A decoration over a control lets the press through to it.
 		// Inside the control, a disabled subtree blocks the press.
@@ -1038,19 +1045,69 @@ func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 		}
 	}
 	// The innermost that takes presses, or the focus, unless it or what
-	// holds it is disabled.
-	var target nodeID
+	// holds it is disabled; ptrTarget is the innermost non-disabled element
+	// with OnPointer for secondary-press pre-notification before contextMenu.
+	var target, ptrTarget nodeID
 	e.chain(id, func(a nodeID) bool {
 		n := e.n(a)
 		if n.flags&flagDisabled != 0 {
-			target = 0
+			target, ptrTarget = 0, 0
 			return true
 		}
 		if target == 0 && n.flags&(flagClickable|flagFocusable|flagTextInput|flagDragWindow) != 0 {
 			target = a
 		}
+		if ptrTarget == 0 {
+			if x := e.ext[a]; x != nil && x.more.onPointer != nil {
+				ptrTarget = a
+			}
+		}
 		return false
 	})
+	// The secondary button, or Control with the primary one on macOS,
+	// notifies OnPointer(PointerPress) before opening the innermost context
+	// menu so canvases, tables, and players can pre-select or record the
+	// click before the menu builds, then drops press capture if a menu opens.
+	if secondary := button == 1 || button == 0 && mods&Ctrl != 0 && macOS; secondary && e.hasContextMenu(deep) {
+		evButton := 1
+		if ptrTarget != 0 {
+			pressClicks := clicks
+			if pressClicks <= 1 || ptrTarget != last && last != 0 {
+				e.countBase = max(pressClicks-1, 0)
+			}
+			pressClicks = max(pressClicks-e.countBase, 0)
+			e.countAt = ptrTarget
+			if evButton < len(e.pressClicks) {
+				e.pressClicks[evButton] = pressClicks
+			}
+			e.pointerTo(ptrTarget, PointerPress, p, evButton, pressClicks)
+		}
+		if e.contextMenu(deep, p, false) {
+			if e.pressed != 0 {
+				e.setState(e.pressed, statePressed, false)
+				e.pressed = 0
+			}
+			e.pressTaken = false
+			if e.pressChain != nil {
+				e.pressBuf = e.pressChain[:0]
+				e.pressChain = nil
+			}
+			return
+		}
+		if target == 0 {
+			return
+		}
+		e.pressed, e.pressButton, e.pressMods = target, button, mods
+		e.pressTaken = false
+		if e.pressChain != nil {
+			e.pressBuf = e.pressChain[:0]
+		}
+		e.pressChain = nil
+		if button == 0 {
+			e.setState(target, statePressed, true)
+		}
+		return
+	}
 	// A handle that moves the window (DragWindow) and takes nothing else
 	// moves it, or does what a double click on a title bar does.
 	if target != 0 && button == 0 && e.dragWin != nil && e.n(target).flags&(flagClickable|flagFocusable|flagTextInput|flagDragWindow) == flagDragWindow {
@@ -1816,6 +1873,9 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) (took, sideways b
 				e.handle(func() { took = fn(hdx, hdy) })
 				if took {
 					e.tipsScrolled(id)
+					if precise {
+						e.stopWheel(id)
+					}
 					if x.scroll.snap != nil && precise {
 						e.snap.scrolled(id)
 					}
@@ -1854,6 +1914,9 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) (took, sideways b
 				// touchpad's small moves already follow the fingers.
 				e.wheelScroll(id, dx, dy)
 				return true, dx != 0
+			}
+			if precise {
+				e.stopWheel(id)
 			}
 			ox := x.scroll.scrollX
 			e.scrollBy(id, dx, dy)

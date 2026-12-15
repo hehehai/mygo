@@ -235,3 +235,17 @@ func TestScrollPhase(t *testing.T) {
 		check("a wheel", play(step{dy: 1}), platform.ScrollNoPhase)
 	})
 }
+
+// TestTwoFingerSwipeDisabledByDefault checks that ActNow's fork keeps
+// two-finger scroll-to-KeyBack synthesis off by default (v0.10 parity),
+// so horizontal or diagonal two-finger scrolls over vertical ScrollViews
+// and custom OnScroll views never synthesize KeyBack/KeyForward.
+func TestTwoFingerSwipeDisabledByDefault(t *testing.T) {
+	if swipeFromScrolls() {
+		t.Fatal("swipeFromScrolls() = true by default, want false")
+	}
+	var tr swipeTrack
+	if tr.swiping(phaseBegan) {
+		t.Fatal("swiping(phaseBegan) = true by default, want false")
+	}
+}

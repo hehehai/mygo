@@ -222,7 +222,7 @@ func (e *engine) watchPresses(id nodeID) {
 	}
 	e.more().pressWatched = true
 	e.watch(func(ev *platform.SurfaceEvent) {
-		if ev.Kind != platform.PointerDown || len(e.more().pressers) == 0 {
+		if ev.Kind != platform.PointerDown && ev.Kind != platform.WebViewPress || len(e.more().pressers) == 0 {
 			return
 		}
 		at := e.pressHit(Point{float32(ev.X), float32(ev.Y)})
@@ -375,12 +375,12 @@ func (e *engine) observeEvent(ev *platform.SurfaceEvent) {
 		in.Button, in.Clicks, in.Mods = e.pressButton, 1, e.mods
 		p = e.pointer
 		at = e.pressHit(p)
-	case platform.PointerDown, platform.PointerUp:
+	case platform.PointerDown, platform.PointerUp, platform.WebViewPress:
 		in.Kind = InputPointerDown
 		if ev.Kind == platform.PointerUp {
 			in.Kind, in.Canceled = InputPointerUp, ev.Canceled
 		}
-		in.Pointer, in.Pressure = pointerOf(ev, ev.Kind == platform.PointerDown)
+		in.Pointer, in.Pressure = pointerOf(ev, ev.Kind == platform.PointerDown || ev.Kind == platform.WebViewPress)
 		// A press and a release are seen over where the pointer is, as
 		// the elements under it are, not those around the element
 		// pressed.
@@ -671,7 +671,7 @@ func (e *engine) overlayTakes(key Key) bool {
 // overlayFor returns the overlay shortcut that takes k, or nil.
 func (e *engine) overlayFor(list []*overlayShortcut, k KeyEvent) *overlayShortcut {
 	floor := e.topModal()
-	if k.Key == KeyEscape {
+	if k.Key == KeyEscape && k.Mods == 0 {
 		for i := len(e.layers) - 1; i > floor; i-- {
 			if e.layers[i].flags&layerEscape != 0 && e.layers[i].dismiss != nil && !e.inertTree(e.layers[i].root) {
 				floor = i
@@ -685,7 +685,7 @@ func (e *engine) overlayFor(list []*overlayShortcut, k KeyEvent) *overlayShortcu
 		id := s.el.node()
 		// An inert element, as an overlay still drawn as it closes, leaves
 		// the key to the overlay under it.
-		if id == 0 || s.key != k.Key || s.mods != k.Mods || !e.shown(id) || e.inertTree(id) {
+		if id == 0 || s.key != k.Key || s.mods != k.Mods || !e.shown(id) || e.inertTree(id) || e.goingAway(id) || e.disabledIn(id, 0) {
 			continue
 		}
 		if at := e.layerIndex(id); at > bestAt && at >= floor {

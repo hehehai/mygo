@@ -18,6 +18,8 @@ type tipper interface {
 	pressed()
 	menuAsked()
 	scrolled(id nodeID)
+
+	scrolled()
 	opened(id nodeID)
 	layerOpened(l *layer)
 	keyed(id nodeID)
@@ -374,8 +376,8 @@ type tipState struct {
 	// Theme.TooltipRest (wait for the pointer to stop moving).
 	lastPointer Point
 	cancel      func()
-	l      layer
-	text   *Signal[string]
+	l           layer
+	text        *Signal[string]
 	// looks make the tips of TooltipBase, by their anchors; style is the
 	// app's look of the others' (SetTooltipStyle).
 	looks map[nodeID]func(tip Element)
