@@ -29,10 +29,11 @@ type engine struct {
 	inks []inkCache
 	// paints counts the frames painted, by which masks made lately are
 	// kept (mask.go).
-	paints  uint64
-	free    []nodeID
-	retired []nodeID
-	styles  styleTable
+	paints            uint64
+	free              []nodeID
+	retired           []nodeID
+	maintenancePosted bool
+	styles            styleTable
 	// replacing is the group of a Dynamic making its elements anew, in
 	// building, a group aside: the elements it holds besides building
 	// leave once the run went through, which an element made meanwhile
@@ -47,7 +48,7 @@ type engine struct {
 	// unsmoothed draws the window's text without font smoothing
 	// (Content.FontSmoothing).
 	unsmoothed bool
-	theme *Theme
+	theme      *Theme
 	// themeSet says the app set the theme, which the system's appearance
 	// then does not change; themes are the light and dark ones it follows
 	// the appearance with, when the app set them (SetThemes).
@@ -839,6 +840,12 @@ func (e *engine) wake() {
 		e.unpace()
 	}
 	if e.asked {
+		// The host may have withheld this frame. Subsequent updates still
+		// run on the UI thread even if no more frame requests are made.
+		if !e.inFrame && !e.maintenancePosted && e.maintenanceDue() {
+			e.maintenancePosted = true
+			e.host.post(e.maintainHeld)
+		}
 		return
 	}
 	e.asked = true
