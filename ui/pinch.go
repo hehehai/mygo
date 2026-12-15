@@ -69,62 +69,127 @@ func (el Element) OnSwipe(fn func(SwipeEvent) bool) Element {
 	return el
 }
 
-// pinch hands a pinch to the innermost element hearing pinches.
+// pinchTargetAlive reports whether the locked pinch target is still live
+// and eligible to receive gesture updates.
+func (e *engine) pinchTargetAlive(id nodeID, gen uint32) bool {
+	if id == 0 || !e.alive(id, gen) || !e.shown(id) || e.inert(id) || e.goingAway(id) || e.disabledIn(id, 0) {
+		return false
+	}
+	xe := e.ext[id]
+	return xe != nil && xe.touch != nil && xe.touch.onPinch != nil
+}
+
+func (e *engine) deliverPinch(id nodeID, p Point, ev platform.SurfaceEvent, phase GesturePhase) {
+	xe := e.ext[id]
+	r := e.absRect(id)
+	at := e.unpose(id, p)
+	pn := Pinch{
+		X:         at.X - r.X,
+		Y:         at.Y - r.Y,
+		Scale:     float32(ev.Scale),
+		Rotation:  float32(ev.Rotation),
+		Phase:     phase,
+		SmartZoom: phase == GestureSmart,
+	}
+	if pn.Scale <= 0 {
+		pn.Scale = 1
+	}
+	fn := xe.touch.onPinch
+	e.handle(func() { fn(pn) })
+}
+
+// pinch hands a pinch to the innermost element hearing pinches, locking
+// the target across a phased touchpad gesture so shrinking or moving out
+// from under the pointer still delivers GestureChanged and GestureEnded.
 func (e *engine) pinch(ev platform.SurfaceEvent) bool {
-	if ev.Phase == 0 && (ev.Scale == 1 || ev.Scale == 0) && ev.Rotation == 0 {
+	e.setMods(Modifiers(ev.Mods))
+	phase := GesturePhase(ev.Phase)
+	if phase == GestureNone && (ev.Scale <= 0 || ev.Scale == 1 && ev.Rotation == 0) {
 		// One that zooms and turns by nothing, as a touchpad tells a
 		// magnification of 0.
 		return false
 	}
 	p := evPoint(ev)
+	if phase != GestureNone {
+		if phase != GestureBegan && phase != GestureSmart {
+			if e.pinchTargetAlive(e.zoomer, e.zoomerGen) {
+				target := e.zoomer
+				if phase == GestureEnded {
+					e.zoomer, e.zoomerGen = 0, 0
+				}
+				e.deliverPinch(target, p, ev, phase)
+				return true
+			}
+			if phase == GestureEnded {
+				e.zoomer, e.zoomerGen = 0, 0
+				return false
+			}
+			// A pinch whose first event missed (or began outside): lock the
+			// element currently under the pointer as GestureBegan.
+			phase = GestureBegan
+		}
+		e.zoomer, e.zoomerGen = 0, 0
+	}
 	for id := e.deepHit(p); id != 0; id = e.n(id).parent {
-		xe := e.ext[id]
-		if xe == nil || xe.touch == nil || xe.touch.onPinch == nil || e.n(id).flags&flagDisabled != 0 {
+		if e.disabledIn(id, 0) {
 			continue
 		}
-		r := e.absRect(id)
-		at := e.unpose(id, p)
-		pn := Pinch{
-			X:         at.X - r.X,
-			Y:         at.Y - r.Y,
-			Scale:     float32(ev.Scale),
-			Rotation:  float32(ev.Rotation),
-			Phase:     GesturePhase(ev.Phase),
-			SmartZoom: ev.Phase == platform.GestureSmart,
+		xe := e.ext[id]
+		if xe == nil || xe.touch == nil || xe.touch.onPinch == nil {
+			continue
 		}
-		if pn.Scale == 0 {
-			pn.Scale = 1
+		if phase == GestureBegan {
+			e.zoomer, e.zoomerGen = id, e.n(id).gen
 		}
-		fn := xe.touch.onPinch
-		e.handle(func() { fn(pn) })
+		e.deliverPinch(id, p, ev, phase)
 		return true
 	}
 	return false
 }
 
-// swipe hands a touchpad swipe to the innermost element hearing swipes
-// whose handler returns true.
+// swipe hands a touchpad swipe to the innermost element under the pointer
+// hearing swipes whose handler returns true; if none under the pointer
+// takes it, falls back along the focused element and its ancestors.
 func (e *engine) swipe(ev platform.SurfaceEvent) bool {
+	e.setMods(Modifiers(ev.Mods))
 	p := evPoint(ev)
-	for id := e.deepHit(p); id != 0; id = e.n(id).parent {
-		xe := e.ext[id]
-		if xe == nil || xe.touch == nil || xe.touch.onSwipe == nil || e.n(id).flags&flagDisabled != 0 {
-			continue
+	hit := e.deepHit(p)
+	try := func(start, skip nodeID) bool {
+		for id := start; id != 0; id = e.n(id).parent {
+			if skip != 0 && e.within(skip, id) {
+				continue
+			}
+			if e.disabledIn(id, 0) || !e.shown(id) || e.inert(id) || e.goingAway(id) {
+				continue
+			}
+			xe := e.ext[id]
+			if xe == nil || xe.touch == nil || xe.touch.onSwipe == nil {
+				continue
+			}
+			r := e.absRect(id)
+			at := e.unpose(id, p)
+			sw := SwipeEvent{
+				X:    at.X - r.X,
+				Y:    at.Y - r.Y,
+				DX:   float32(ev.DX),
+				DY:   float32(ev.DY),
+				Mods: Modifiers(ev.Mods),
+			}
+			fn := xe.touch.onSwipe
+			var took bool
+			e.handle(func() { took = fn(sw) })
+			if took {
+				return true
+			}
 		}
-		r := e.absRect(id)
-		at := e.unpose(id, p)
-		sw := SwipeEvent{
-			X:    at.X - r.X,
-			Y:    at.Y - r.Y,
-			DX:   float32(ev.DX),
-			DY:   float32(ev.DY),
-			Mods: Modifiers(ev.Mods),
-		}
-		fn := xe.touch.onSwipe
-		var took bool
-		e.handle(func() { took = fn(sw) })
-		if took {
-			return true
+		return false
+	}
+	if try(hit, 0) {
+		return true
+	}
+	if f := e.focused; f != 0 && e.shown(f) && !e.inert(f) && !e.goingAway(f) && !e.disabledIn(f, 0) {
+		if m := e.topModal(); m < 0 || e.layerIndex(f) >= m {
+			return try(f, hit)
 		}
 	}
 	return false

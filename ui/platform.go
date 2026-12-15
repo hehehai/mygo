@@ -3,6 +3,7 @@ package ui
 import (
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/internal/surface"
+	"github.com/egoist/mygo/style"
 )
 
 // What connects native UI to its window and the platform beyond drawing
@@ -53,6 +54,21 @@ func (e *engine) clipOf(id nodeID) Rect {
 	return clip
 }
 
+// shownClipOf returns what shows of id's box in window screen coordinates
+// (poses applied): the window cut by the posed boxes of clipping ancestors.
+func (e *engine) shownClipOf(id nodeID) Rect {
+	clip := Rect{0, 0, e.width, e.height}
+	for p := e.n(id).parent; p != 0; p = e.n(p).parent {
+		if e.n(p).kind == kindGroup {
+			continue
+		}
+		if st := e.style(p); st.clips() {
+			clip = clip.Intersect(e.posedRect(p, st.clipTo(e.absRect(p))))
+		}
+	}
+	return clip
+}
+
 // contentBox returns id's box in the window less its border and padding.
 func (e *engine) contentBox(id nodeID) Rect {
 	r := e.absRect(id)
@@ -62,7 +78,10 @@ func (e *engine) contentBox(id nodeID) Rect {
 
 // takesPointer reports whether id takes the pointer, as the hit test
 // finds it: an element with IgnoreInput or PassThrough does not, though a
-// PassThrough element's children still may.
+// PassThrough element's children still may. Scroll containers, context-menu
+// / press-outside surfaces, and non-PassThrough panels with visible fills,
+// materials, effects, or borders also block pointer pass-through to
+// underlying WebViews.
 func (e *engine) takesPointer(id nodeID) bool {
 	n := e.n(id)
 	if n.kind == kindGroup {
@@ -80,7 +99,27 @@ func (e *engine) takesPointer(id nodeID) bool {
 	if n.flags&(flagClickable|flagHovers|flagFocusable|flagTextInput|flagDragWindow) != 0 {
 		return true
 	}
-	return x != nil && x.onScroll != nil
+	if x != nil {
+		if x.onScroll != nil || x.onMenu != nil || x.material != nil || x.fx != nil {
+			return true
+		}
+		if in, _ := x.in.(*inputExt); in != nil && (in.pressOut != nil || in.pressIn != nil) {
+			return true
+		}
+	}
+	st := e.style(id)
+	if sx, sy := st.scrolls(); sx || sy {
+		return true
+	}
+	th := e.themeOf(id)
+	if st.Gradient != nil || st.Background.IsSet() && th.Resolve(st.Background).A > 0 {
+		return true
+	}
+	if (st.BorderWidth > 0 || st.Borders != (style.Edges{})) &&
+		(st.BorderGradient != nil || st.BorderColor.IsSet() && th.Resolve(st.BorderColor).A > 0) {
+		return true
+	}
+	return false
 }
 
 // webPlacer is what engine reaches on e.web (webview.go) when an element's
@@ -183,7 +222,7 @@ func (e *engine) over(id nodeID, clip Rect, fn func(c nodeID, clip Rect)) {
 		fn(c, clip)
 		if n.kind != kindGroup {
 			if st := e.style(c); st.clips() {
-				clip = clip.Intersect(st.clipTo(e.absRect(c)))
+				clip = clip.Intersect(e.posedRect(c, st.clipTo(e.absRect(c))))
 				if clip.Empty() {
 					return
 				}
@@ -195,7 +234,7 @@ func (e *engine) over(id nodeID, clip Rect, fn func(c nodeID, clip Rect)) {
 	}
 	inner := clip
 	if st := e.style(id); st.clips() {
-		inner = inner.Intersect(st.clipTo(e.absRect(id)))
+		inner = inner.Intersect(e.posedRect(id, st.clipTo(e.absRect(id))))
 	}
 	for k := e.n(id).first; k != 0; k = e.n(k).next {
 		walk(k, inner)
@@ -205,7 +244,7 @@ func (e *engine) over(id nodeID, clip Rect, fn func(c nodeID, clip Rect)) {
 		for a := id; a != 0; a = e.n(a).parent {
 			root = a
 			for s := e.n(a).next; s != 0; s = e.n(s).next {
-				walk(s, e.clipOf(s))
+				walk(s, e.shownClipOf(s))
 			}
 		}
 	} else {
@@ -232,7 +271,7 @@ func (e *engine) over(id nodeID, clip Rect, fn func(c nodeID, clip Rect)) {
 							flat(s)
 						}
 					case e.zKey(s) > k || passed && e.zKey(s) == k:
-						walk(s, e.clipOf(s))
+						walk(s, e.shownClipOf(s))
 					}
 				}
 			}

@@ -281,6 +281,11 @@ type engine struct {
 	// wheel is the scroll event being handled, as the platform told it,
 	// for OnScroll.
 	wheel ScrollEvent
+	// zoomer locks the target element of an active phased touchpad pinch
+	// (pinch.go) so shrinking or moving out from under the pointer still
+	// receives GestureChanged and GestureEnded.
+	zoomer    nodeID
+	zoomerGen uint32
 	// keyUps are the OnKeyUp handlers, by element, and onChange the
 	// OnChange ones.
 	keyUps    map[nodeID]func(KeyEvent) bool
