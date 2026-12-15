@@ -33,6 +33,7 @@ type engine struct {
 	free    []nodeID
 	retired []nodeID
 	styles  styleTable
+	idle    idleMaintenance
 	// replacing is the group of a Dynamic making its elements anew, in
 	// building, a group aside: the elements it holds besides building
 	// leave once the run went through, which an element made meanwhile
@@ -47,7 +48,7 @@ type engine struct {
 	// unsmoothed draws the window's text without font smoothing
 	// (Content.FontSmoothing).
 	unsmoothed bool
-	theme *Theme
+	theme      *Theme
 	// themeSet says the app set the theme, which the system's appearance
 	// then does not change; themes are the light and dark ones it follows
 	// the appearance with, when the app set them (SetThemes).
@@ -732,6 +733,7 @@ func newEngine(h host) *engine {
 		// Text of the usual size until the desktop tells otherwise.
 		prefs: Preferences{TextScale: 1},
 	}
+	e.styles.window = e
 	e.lit = e.theme
 	// Id 0 is no node; start with room for a small tree so alloc does not
 	// immediately reallocate on root.
@@ -926,6 +928,8 @@ func (e *engine) frame(now time.Time) {
 		return
 	}
 	defer e.ctx.enter()()
+	e.idle.fresh = nil
+	e.idle.checked = 0
 	e.fstats.begin(e)
 	e.now = now
 	if e.styles.due() {

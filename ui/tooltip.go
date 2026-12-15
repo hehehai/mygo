@@ -3,6 +3,7 @@ package ui
 import (
 	"time"
 
+	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/style"
 )
 
@@ -45,6 +46,11 @@ func (el Element) Tooltip[V StringValue](v V) Element {
 	t, _ := e.tips.(*tipState)
 	if t == nil {
 		t = newTips(el.c)
+	}
+	// A tooltip may be attached by a different, longer lived owner.
+	// Its binding and optional custom look still use the bare ID.
+	if fresh := e.idle.fresh; fresh != nil && fresh[id] != reactive.CurrentOwner() {
+		delete(fresh, id)
 	}
 	e.n(id).flags |= flagTip | flagHovers
 	bindString(v, func(s string) {
