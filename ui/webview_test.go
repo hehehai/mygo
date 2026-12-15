@@ -433,3 +433,104 @@ func TestWebViewScaled(t *testing.T) {
 		t.Errorf("scaled by half, placed %+v", p)
 	}
 }
+
+// PassThrough and IgnoreInput elements painted over a WebView must not add
+// themselves to Placement.Covers: a full-window PassThrough(true) ToastViewportBase
+// (which registers OnHover) must let the WebView take pointers everywhere except
+// over actual visible toast children, and toggling PassThrough / IgnoreInput must
+// refresh Covers even when no layout or paint change occurs.
+func TestWebViewCoversIgnorePassThroughAndIgnoreInput(t *testing.T) {
+	page := newTestWebView()
+	pass := NewSignal(true)
+	ignore := NewSignal(true)
+	var ctx *Context
+	tt := NewTester(func() {
+		ctx = Current()
+		Box().Style(fill).Children(func() {
+			WebView(page).Style(fill)
+			Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0)).
+				OnHover(func(bool) {}).
+				PassThrough(pass).
+				Children(func() {
+					Button("Chip").Style(style.Position(style.Absolute), style.Top(12), style.Left(12))
+				})
+			Box().Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0)).
+				OnScroll(func(ScrollEvent) bool { return false }).
+				IgnoreInput(ignore).
+				Children(func() {
+					Button("InertBtn").Style(style.Position(style.Absolute), style.Bottom(12), style.Right(12))
+				})
+		})
+		ToastViewportBase(func(v Element) {
+			v.PassThrough(true).Style(style.Position(style.Absolute), style.Top(0), style.Left(0), style.Right(0), style.Bottom(0),
+				style.Align(style.End), style.Justify(style.End), style.Padding(12))
+		}, func(tp ToastParts) {
+			Button(tp.Title).Style(style.Padding(6, 12))
+		})
+	}, 400, 300)
+	defer tt.Close()
+
+	// Center of the WebView must be reachable despite the full-window PassThrough
+	// OnHover box, IgnoreInput OnScroll box, and PassThrough ToastViewportBase.
+	if got := webViewAt(tt, Point{200, 150}); got != page.n {
+		p, _ := webPlaced(tt, page)
+		t.Fatalf("webViewAt(200,150) = %v, want web view (covers=%+v)", got, p.Covers)
+	}
+	// Interactive child inside the PassThrough container DOES cover its own rect.
+	chip, ok := tt.Find("Chip")
+	if !ok {
+		t.Fatal("missing Chip")
+	}
+	if got := webViewAt(tt, Point{chip.X + 2, chip.Y + 2}); got != nil {
+		t.Fatalf("webViewAt(Chip) = %v, want nil (Chip covers WebView)", got)
+	}
+	// Interactive child inside the IgnoreInput container does NOT cover the WebView.
+	inertBtn, ok := tt.Find("InertBtn")
+	if !ok {
+		t.Fatal("missing InertBtn")
+	}
+	if got := webViewAt(tt, Point{inertBtn.X + 2, inertBtn.Y + 2}); got != page.n {
+		t.Fatalf("webViewAt(InertBtn) = %v, want web view (ancestor IgnoreInput)", got)
+	}
+
+	// Showing a toast inside the PassThrough ToastViewportBase covers only the toast,
+	// not the rest of the WebView.
+	ctx.Toast("Saved")
+	tt.Frame()
+	toastBox, ok := tt.Find("Saved")
+	if !ok {
+		t.Fatal("missing toast")
+	}
+	if got := webViewAt(tt, Point{toastBox.X + 2, toastBox.Y + 2}); got != nil {
+		t.Fatalf("webViewAt(toast) = %v, want nil", got)
+	}
+	if got := webViewAt(tt, Point{200, 150}); got != page.n {
+		t.Fatalf("webViewAt(200,150) with toast open = %v, want web view", got)
+	}
+
+	// Dynamically toggling PassThrough false -> true without layout/paint changes
+	// must update Covers on the very next frame.
+	pass.Set(false)
+	tt.Frame()
+	if got := webViewAt(tt, Point{200, 150}); got != nil {
+		t.Fatalf("PassThrough=false: webViewAt(200,150) = %v, want nil", got)
+	}
+	pass.Set(true)
+	tt.Frame()
+	if got := webViewAt(tt, Point{200, 150}); got != page.n {
+		t.Fatalf("PassThrough=true again: webViewAt(200,150) = %v, want web view", got)
+	}
+
+	// Dynamically toggling IgnoreInput false -> true without layout/paint changes
+	// must likewise update Covers on the next frame.
+	ignore.Set(false)
+	tt.Frame()
+	if got := webViewAt(tt, Point{200, 150}); got != nil {
+		t.Fatalf("IgnoreInput=false: webViewAt(200,150) = %v, want nil", got)
+	}
+	ignore.Set(true)
+	tt.Frame()
+	if got := webViewAt(tt, Point{200, 150}); got != page.n {
+		t.Fatalf("IgnoreInput=true again: webViewAt(200,150) = %v, want web view", got)
+	}
+}

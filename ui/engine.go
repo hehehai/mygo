@@ -896,6 +896,9 @@ func (e *engine) needsFrame() bool {
 	if e.access && e.accessDirty {
 		return true
 	}
+	if w, ok := e.web.(webPlacer); ok && w.isDirty() {
+		return true
+	}
 	if e.loops != nil && e.loops.running() {
 		return true
 	}
@@ -988,6 +991,9 @@ func (e *engine) frame(now time.Time) {
 			e.tellAccess()
 		}
 		e.updateTextInput()
+		if w, ok := e.web.(webPlacer); ok {
+			w.placeIfDirty()
+		}
 		// DisableAnimations lasts until the next frame, this one.
 		e.instant = false
 		e.themeFades = e.themeFades[:0]

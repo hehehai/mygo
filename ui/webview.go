@@ -330,6 +330,14 @@ func (e *engine) holeRadii(id nodeID, r Rect, scale float32) [4]float32 {
 	return radii
 }
 
+func (w *webViews) markDirty()    { w.dirty = true }
+func (w *webViews) isDirty() bool { return w.dirty }
+func (w *webViews) placeIfDirty() {
+	if w.dirty {
+		w.place()
+	}
+}
+
 // place tells the window where the frame shows its web views, in the
 // order they paint, unless it is where the last frame showed them. Only
 // frames that moved boxes make the placements again.

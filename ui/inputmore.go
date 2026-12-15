@@ -134,6 +134,7 @@ func (el Element) PassThrough[V BoolValue](v V) Element {
 				return
 			}
 			e.inputOf(id).pass = on
+			e.dirtyWebViews()
 			e.rehover()
 		})
 	}

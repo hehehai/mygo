@@ -61,17 +61,41 @@ func (e *engine) contentBox(id nodeID) Rect {
 }
 
 // takesPointer reports whether id takes the pointer, as the hit test
-// finds it.
+// finds it: an element with IgnoreInput or PassThrough does not, though a
+// PassThrough element's children still may.
 func (e *engine) takesPointer(id nodeID) bool {
 	n := e.n(id)
 	if n.kind == kindGroup {
 		return false
 	}
+	x := e.ext[id]
+	if x != nil {
+		if x.ignore {
+			return false
+		}
+		if in, _ := x.in.(*inputExt); in != nil && in.pass {
+			return false
+		}
+	}
 	if n.flags&(flagClickable|flagHovers|flagFocusable|flagTextInput|flagDragWindow) != 0 {
 		return true
 	}
-	x := e.ext[id]
 	return x != nil && x.onScroll != nil
+}
+
+// webPlacer is what engine reaches on e.web (webview.go) when an element's
+// pointer eligibility changes without laying out or painting a frame.
+type webPlacer interface {
+	markDirty()
+	isDirty() bool
+	placeIfDirty()
+}
+
+func (e *engine) dirtyWebViews() {
+	if w, ok := e.web.(webPlacer); ok {
+		w.markDirty()
+		e.wake()
+	}
 }
 
 // paintsBefore reports whether a paints before b: the view before the
@@ -147,7 +171,13 @@ func (e *engine) over(id nodeID, clip Rect, fn func(c nodeID, clip Rect)) {
 	var walk func(c nodeID, clip Rect)
 	walk = func(c nodeID, clip Rect) {
 		n := e.n(c)
-		if n.flags&(flagHidden|flagRemoved) != 0 || n.kind != kindGroup && !n.painted {
+		if n.flags&(flagHidden|flagRemoved|flagExiting) != 0 || e.inertRoot(c) || n.kind != kindGroup && !n.painted {
+			return
+		}
+		if x := e.ext[c]; x != nil && x.ignore {
+			return
+		}
+		if n.kind != kindGroup && e.style(c).Invisible {
 			return
 		}
 		fn(c, clip)
@@ -212,6 +242,9 @@ func (e *engine) over(id nodeID, clip Rect, fn func(c nodeID, clip Rect)) {
 	}
 	window := Rect{0, 0, e.width, e.height}
 	for i := e.rootIndex(root); i < len(e.layers); i++ {
+		if e.layers[i].flags&layerNoInput != 0 {
+			continue
+		}
 		walk(e.layers[i].root, window)
 	}
 }

@@ -1041,6 +1041,9 @@ func (e *engine) restyle(id nodeID) {
 	} else if x := e.ext[id]; x == nil || x.motion == nil || x.motion.drag == nil && (x.motion.live == nil || !x.motion.live.posed) {
 		n.flags &^= flagPosed
 	}
+	if a.Invisible != b.Invisible {
+		e.dirtyWebViews()
+	}
 	if b.Invisible && !a.Invisible && e.focused != 0 && e.within(e.focused, id) {
 		// Invisible, it takes the focus no more, as Hidden.
 		e.setFocus(0, false)
