@@ -553,6 +553,11 @@ func (e *engine) alloc(k kind) nodeID {
 	gen := e.nodes[id].gen + 1
 	e.nodes[id] = node{gen: gen, kind: k, dirty: dirtyLayout | dirtyPaint | dirtyText}
 	e.inks[id] = inkCache{}
+	if e.idle.fresh != nil {
+		if owner := reactive.CurrentOwner(); owner != nil {
+			e.idle.fresh[id] = owner
+		}
+	}
 	e.stats.Made++
 	e.treeGen++
 	return id
@@ -858,12 +863,23 @@ func (e *engine) tidy() {
 	e.recycle()
 	clear(e.freeExt)
 	e.freeExt = nil
+
+	if len(e.retired)-e.idle.checked >= styleSweepAt {
+		e.postMaintenance()
+	}
 }
 
 // recycle frees the nodes retired.
 func (e *engine) recycle() {
 	e.tidyChecked = false
-	if len(e.retired) == 0 {
+	e.recycleRetired(e.retired)
+	e.retired = e.retired[:0]
+}
+
+// recycleRetired frees the nodes ids, retired (all of them, or those a
+// sweep on an idle turn found unseen: style_idle.go).
+func (e *engine) recycleRetired(ids []nodeID) {
+	if len(ids) == 0 {
 		return
 	}
 	hasWidest := len(e.widest) > 0
@@ -871,12 +887,12 @@ func (e *engine) recycle() {
 	hasAltH := len(e.altHeight) > 0
 	hasKeys := len(e.keys) > 0
 	hasDirSigs := len(e.dirSigs) > 0
-	if need := len(e.free) + len(e.retired); need > cap(e.free) {
+	if need := len(e.free) + len(ids); need > cap(e.free) {
 		f := make([]nodeID, len(e.free), max(cap(e.free)*2, need))
 		copy(f, e.free)
 		e.free = f
 	}
-	for _, id := range e.retired {
+	for _, id := range ids {
 		// A new generation, and removed until made again: Elements of the
 		// node it was are no longer valid, though it is free.
 		old := &e.nodes[id]
@@ -915,7 +931,6 @@ func (e *engine) recycle() {
 		}
 		e.free = append(e.free, id)
 	}
-	e.retired = e.retired[:0]
 }
 
 // mark notes that id must do bits again, and that its ancestors have a
