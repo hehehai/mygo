@@ -640,3 +640,47 @@ func TestScrollDismissesPassiveHoverTooltip(t *testing.T) {
 		t.Fatal("ScrollView did not scroll")
 	}
 }
+
+// P0-4 follow-up: When OnPinch triggers a ui.Dynamic rebuild that replaces the
+// locked OnPinch node mid-gesture, subsequent GestureChanged and GestureEnded
+// events must preserve their phase (never resetting to GestureBegan or dropping
+// GestureEnded) and re-lock on the rebuilt element under the pointer.
+func TestOnPinchSurvivesDynamicRebuild(t *testing.T) {
+	rev := NewSignal(0)
+	var phases []GesturePhase
+	var scales []float32
+
+	tt := NewTester(func() {
+		Dynamic(func() {
+			_ = rev.Get()
+			Box().Style(fill).OnPinch(func(p Pinch) {
+				phases = append(phases, p.Phase)
+				scales = append(scales, p.Scale)
+				rev.Set(rev.Peek() + 1)
+			})
+		})
+	}, 200, 200)
+
+	pt := Point{100, 100}
+	tt.PinchGesture(pt, 1, GestureBegan)
+	tt.Frame()
+	tt.PinchGesture(pt, 0.94, GestureChanged)
+	tt.Frame()
+	tt.PinchGesture(pt, 0.92, GestureChanged)
+	tt.Frame()
+	tt.PinchGesture(pt, 1, GestureEnded)
+	tt.Frame()
+
+	want := []GesturePhase{GestureBegan, GestureChanged, GestureChanged, GestureEnded}
+	if len(phases) != len(want) {
+		t.Fatalf("phases = %v, want %v", phases, want)
+	}
+	for i := range want {
+		if phases[i] != want[i] {
+			t.Fatalf("phase[%d] = %v, want %v (all=%v)", i, phases[i], want[i], phases)
+		}
+	}
+	if scales[1] != 0.94 || scales[2] != 0.92 {
+		t.Fatalf("scales = %v, want [1 0.94 0.92 1]", scales)
+	}
+}

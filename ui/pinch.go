@@ -120,15 +120,23 @@ func (e *engine) pinch(ev platform.SurfaceEvent) bool {
 				e.deliverPinch(target, p, ev, phase)
 				return true
 			}
-			if phase == GestureEnded {
-				e.zoomer, e.zoomerGen = 0, 0
-				return false
+			// Distinguish an in-flight gesture whose locked node was replaced
+			// by a Dynamic rebuild (hadZoomer == true) from a stray event with
+			// no prior locked gesture: preserve the original phase (including
+			// GestureEnded) and re-lock on the rebuilt node under p.
+			hadZoomer := e.zoomer != 0
+			e.zoomer, e.zoomerGen = 0, 0
+			if !hadZoomer {
+				if phase == GestureEnded {
+					return false
+				}
+				// A pinch whose first event missed (or began outside): lock the
+				// element currently under the pointer as GestureBegan.
+				phase = GestureBegan
 			}
-			// A pinch whose first event missed (or began outside): lock the
-			// element currently under the pointer as GestureBegan.
-			phase = GestureBegan
+		} else {
+			e.zoomer, e.zoomerGen = 0, 0
 		}
-		e.zoomer, e.zoomerGen = 0, 0
 	}
 	for id := e.deepHit(p); id != 0; id = e.n(id).parent {
 		if e.disabledIn(id, 0) {
@@ -138,7 +146,7 @@ func (e *engine) pinch(ev platform.SurfaceEvent) bool {
 		if xe == nil || xe.touch == nil || xe.touch.onPinch == nil {
 			continue
 		}
-		if phase == GestureBegan {
+		if phase == GestureBegan || phase == GestureChanged {
 			e.zoomer, e.zoomerGen = id, e.n(id).gen
 		}
 		e.deliverPinch(id, p, ev, phase)
