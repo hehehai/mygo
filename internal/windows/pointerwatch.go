@@ -29,11 +29,28 @@ const (
 	vkMButton  = 0x04
 	vkXButton1 = 0x05
 	vkXButton2 = 0x06
+
+	guiInMoveSize = 0x0002 // GUI_INMOVESIZE
 )
+
+// guiThreadInfo is Win32's GUITHREADINFO (72 bytes on 64-bit Windows).
+type guiThreadInfo struct {
+	Size      uint32
+	Flags     uint32
+	Active    uintptr
+	Focus     uintptr
+	Capture   uintptr
+	MenuOwner uintptr
+	MoveSize  uintptr
+	Caret     uintptr
+	CaretRect rect
+}
 
 var (
 	_ platform.PointerWatcher   = screen{}
 	_ platform.PointerRefresher = screen{}
+
+	procGetGUIThreadInfo = user32.NewProc("GetGUIThreadInfo")
 
 	// checkPointerWatch is set when the app calls Screen.WatchPointer so
 	// apps that never watch the pointer do not link the watcher code.
@@ -102,14 +119,27 @@ func asyncKeyDown(vk uintptr) bool {
 	return r&0x8000 != 0
 }
 
+// foregroundInMoveSize reports whether the foreground thread is in a Win32
+// window move or resize loop (GUI_INMOVESIZE), such as dragging a title bar
+// toward the top edge for Windows 11 Snap Layouts. OLE file drags run in
+// their own loop and leave GUI_INMOVESIZE clear.
+func foregroundInMoveSize() bool {
+	var info guiThreadInfo
+	info.Size = uint32(unsafe.Sizeof(info))
+	r, _, _ := procGetGUIThreadInfo.Call(0, uintptr(unsafe.Pointer(&info)))
+	return r != 0 && info.Flags&guiInMoveSize != 0
+}
+
 func sampleWindowsPointer() pointerSample {
 	var pt point
 	r, _, _ := procGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))
 	primary, _ := primaryMouseVK()
+	primaryDown := asyncKeyDown(primary)
 	return pointerSample{
 		phys:        platform.Point{X: int(pt.X), Y: int(pt.Y)},
 		ok:          r != 0,
-		primaryDown: asyncKeyDown(primary),
+		primaryDown: primaryDown,
+		inMoveSize:  primaryDown && foregroundInMoveSize(),
 	}
 }
 

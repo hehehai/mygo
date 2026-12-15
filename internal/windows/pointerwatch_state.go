@@ -31,6 +31,7 @@ type pointerSample struct {
 	phys        platform.Point
 	ok          bool // false if GetCursorPos failed (e.g. UAC / locked desktop)
 	primaryDown bool
+	inMoveSize  bool // true while the foreground thread is in a Win32 move/size loop (GUI_INMOVESIZE)
 }
 
 // pointerWatchHooks supplies the OS operations for pointerWatchCore.
@@ -57,13 +58,15 @@ type pointerWatchCore struct {
 	intervalMs uint32
 	still      int
 
-	hasLast     bool
-	lastPhys    platform.Point
-	lastDIP     platform.Point
-	lastDown    bool
-	pressed     bool
-	pressOrigin platform.Point
-	dragging    bool
+	hasLast        bool
+	lastPhys       platform.Point
+	lastDIP        platform.Point
+	lastDown       bool
+	lastInMoveSize bool
+	moveSizeDrag   bool
+	pressed        bool
+	pressOrigin    platform.Point
+	dragging       bool
 }
 
 func newPointerWatchCore(hooks pointerWatchHooks) *pointerWatchCore {
@@ -78,6 +81,8 @@ func (c *pointerWatchCore) resetState() {
 	c.lastPhys = platform.Point{}
 	c.lastDIP = platform.Point{}
 	c.lastDown = false
+	c.lastInMoveSize = false
+	c.moveSizeDrag = false
 	c.pressed = false
 	c.pressOrigin = platform.Point{}
 	c.dragging = false
@@ -131,7 +136,9 @@ func (c *pointerWatchCore) seed() {
 	c.lastPhys = s.phys
 	c.lastDIP = dip
 	c.lastDown = s.primaryDown
-	c.pressed = s.primaryDown
+	c.lastInMoveSize = s.inMoveSize
+	c.moveSizeDrag = s.primaryDown && s.inMoveSize
+	c.pressed = s.primaryDown && !c.moveSizeDrag
 	c.pressOrigin = dip
 	c.dragging = false
 }
@@ -187,10 +194,17 @@ func (c *pointerWatchCore) tick() {
 	}
 	s := c.hooks.sample()
 	if !s.ok {
-		if c.dragging && !s.primaryDown {
+		if !s.primaryDown {
+			c.moveSizeDrag = false
+		}
+		if c.dragging && (!s.primaryDown || s.inMoveSize) {
 			c.dragging = false
 			c.pressed = false
-			c.lastDown = false
+			c.lastDown = s.primaryDown
+			c.lastInMoveSize = s.inMoveSize
+			if s.primaryDown && s.inMoveSize {
+				c.moveSizeDrag = true
+			}
 			c.still = 0
 			c.dispatch(c.lastDIP, false)
 			return
@@ -201,7 +215,7 @@ func (c *pointerWatchCore) tick() {
 		return
 	}
 
-	if c.hasLast && s.phys == c.lastPhys && s.primaryDown == c.lastDown {
+	if c.hasLast && s.phys == c.lastPhys && s.primaryDown == c.lastDown && s.inMoveSize == c.lastInMoveSize {
 		if !s.primaryDown && !c.dragging {
 			c.noteIdle()
 		} else {
@@ -225,7 +239,9 @@ func (c *pointerWatchCore) tick() {
 		c.lastPhys = s.phys
 		c.lastDIP = dip
 		c.lastDown = s.primaryDown
-		c.pressed = s.primaryDown
+		c.lastInMoveSize = s.inMoveSize
+		c.moveSizeDrag = s.primaryDown && s.inMoveSize
+		c.pressed = s.primaryDown && !c.moveSizeDrag
 		c.pressOrigin = dip
 		c.dragging = false
 		return
@@ -236,29 +252,43 @@ func (c *pointerWatchCore) tick() {
 	c.lastPhys = s.phys
 	c.lastDIP = dip
 	c.lastDown = s.primaryDown
+	c.lastInMoveSize = s.inMoveSize
 
 	if s.primaryDown {
-		if !c.pressed {
-			c.pressed = true
-			// When the pointer was at rest before this tick (including during
-			// slow-poll idle cadence), a press + drag to a distant target can
-			// complete inside a single polling interval. Anchor pressOrigin at
-			// prevDIP so crossing the threshold in one tick immediately marks
-			// Dragging: true instead of getting stuck false at rest. During
-			// active motion (wasStill == false), anchor at dip so fast
-			// move-and-click actions inside an open panel do not misfire drag.
-			if wasStill {
-				c.pressOrigin = prevDIP
-			} else {
-				c.pressOrigin = dip
-			}
+		if s.inMoveSize {
+			c.moveSizeDrag = true
 		}
-		if !c.dragging && dragExceeded(c.pressOrigin, dip) {
-			c.dragging = true
+		if c.moveSizeDrag {
+			// Window move/resize (GUI_INMOVESIZE) is not a content or file
+			// drag. Suppress drag reporting until the primary button is
+			// released so Snap Layout or canceling move/size with Escape
+			// cannot falsely trigger drop mode.
+			c.pressed = false
+			c.dragging = false
+		} else {
+			if !c.pressed {
+				c.pressed = true
+				// When the pointer was at rest before this tick (including during
+				// slow-poll idle cadence), a press + drag to a distant target can
+				// complete inside a single polling interval. Anchor pressOrigin at
+				// prevDIP so crossing the threshold in one tick immediately marks
+				// Dragging: true instead of getting stuck false at rest. During
+				// active motion (wasStill == false), anchor at dip so fast
+				// move-and-click actions inside an open panel do not misfire drag.
+				if wasStill {
+					c.pressOrigin = prevDIP
+				} else {
+					c.pressOrigin = dip
+				}
+			}
+			if !c.dragging && dragExceeded(c.pressOrigin, dip) {
+				c.dragging = true
+			}
 		}
 	} else {
 		c.pressed = false
 		c.dragging = false
+		c.moveSizeDrag = false
 	}
 
 	if dip != prevDIP || c.dragging != prevDragging {
@@ -312,11 +342,23 @@ func (c *pointerWatchCore) refresh() platform.PointerNow {
 		Buttons: buttons,
 		Active:  c.hooks.isActive != nil && c.hooks.isActive(),
 	}
-	if c.dragging && buttons&1 == 0 {
-		c.dragging = false
-		c.pressed = false
-		c.lastDown = false
-		n.Unstuck = true
+	if buttons&1 == 0 {
+		c.moveSizeDrag = false
+		if c.dragging {
+			c.dragging = false
+			c.pressed = false
+			c.lastDown = false
+			c.lastInMoveSize = false
+			n.Unstuck = true
+		}
+	} else if s.inMoveSize {
+		c.moveSizeDrag = true
+		c.lastInMoveSize = true
+		if c.dragging {
+			c.dragging = false
+			c.pressed = false
+			n.Unstuck = true
+		}
 	}
 	if len(c.watchers) > 0 && !c.polling {
 		if c.setPolling(pointerPollFastMs) {

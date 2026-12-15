@@ -15,6 +15,8 @@ import (
 const (
 	// wheelDelta is Windows' WHEEL_DELTA: one detent of a notched mouse wheel.
 	wheelDelta = 120
+	// wheelMkShift is MK_SHIFT in WM_MOUSEWHEEL / WM_MOUSEHWHEEL wParam.
+	wheelMkShift = 0x0004
 	// wheelMkControl is MK_CONTROL in WM_MOUSEWHEEL / WM_MOUSEHWHEEL wParam.
 	wheelMkControl = 0x0008
 
@@ -69,22 +71,23 @@ type wheelState struct {
 //
 // Windows Precision Touchpads (and VM trackpad forwarders such as VMware
 // Fusion) report two-finger pinch as WM_MOUSEWHEEL with MK_CONTROL set in
-// wParam while no physical keyboard Ctrl key is held. Checking:
-//   - fine sub-detent delta (delta%120 != 0), or
-//   - an already active pinch session, or
-//   - no physical keyboard Ctrl key held
-// catches both fine and ±120 pinch frames without hijacking genuine
-// physical Ctrl + notched mouse wheel scrolling.
+// wParam while no physical keyboard Ctrl or Shift key is held. Rejecting
+// physical Ctrl and Shift catches both fine and ±120 pinch frames without
+// hijacking physical Ctrl+Wheel or Ctrl+Shift+Wheel from either notched or
+// high-resolution smooth-scroll mice.
 func (w *wheelState) isPinch(horizontal bool, delta int16, wParamLow uint16, physicalCtrl bool) bool {
 	if horizontal || delta == 0 || wParamLow&wheelMkControl == 0 {
 		return false
 	}
-	return int(delta)%wheelDelta != 0 || w.pinching || !physicalCtrl
+	if physicalCtrl || wParamLow&wheelMkShift != 0 {
+		return false
+	}
+	return true
 }
 
 // handleWheel processes a WM_MOUSEWHEEL (horizontal=false) or
 // WM_MOUSEHWHEEL (horizontal=true) message at DIP position (x, y).
-func (w *wheelState) handleWheel(now time.Time, horizontal bool, delta int16, wParamLow uint16, physicalCtrl bool, x, y float64, lines int, mods platform.Modifiers) wheelResult {
+func (w *wheelState) handleWheel(now time.Time, horizontal bool, delta int16, wParamLow uint16, physicalCtrl, touchpad bool, x, y float64, lines int, mods platform.Modifiers) wheelResult {
 	var res wheelResult
 	if delta == 0 {
 		if ev, kill, ok := w.endPinch(); ok || kill {
@@ -97,6 +100,9 @@ func (w *wheelState) handleWheel(now time.Time, horizontal bool, delta int16, wP
 			}
 		}
 		return res
+	}
+	if mods&platform.ModShift != 0 {
+		wParamLow |= wheelMkShift
 	}
 	if w.isPinch(horizontal, delta, wParamLow, physicalCtrl) {
 		phase := platform.GestureChanged
@@ -130,7 +136,7 @@ func (w *wheelState) handleWheel(now time.Time, horizontal bool, delta int16, wP
 		}
 	}
 
-	fine := int(delta)%wheelDelta != 0
+	fine := touchpad || int(delta)%wheelDelta != 0
 	if fine {
 		w.preciseUntil = now.Add(preciseStickyWindow)
 	}
