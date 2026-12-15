@@ -795,10 +795,14 @@ func (w *window) LoadHTML(html, baseURL string) {
 		// Serve the document at its base URL, so relative URLs, the origin
 		// and custom schemes work as in the other backends.
 		target := w.webURL(baseURL)
-		w.htmlFor[target] = html
+		key := canonicalWebViewURI(target)
+		w.htmlFor[key] = html
+		if key != target {
+			w.htmlFor[target] = html
+		}
 		w.htmlNext = true
-		if w.appURL(target) == target { // not covered by the filters of the schemes
-			w.addFilter(target)
+		if w.appURL(key) == key { // not covered by the filters of the schemes
+			w.addFilter(key)
 		}
 		comCall(w.webview, wvNavigate, uintptr(unsafe.Pointer(u16(target))))
 	})
@@ -1391,9 +1395,11 @@ func (w *window) resourceRequested(_, args uintptr) {
 		return
 	}
 
-	if html, ok := w.htmlFor[uri]; ok && resource == document {
-		w.respond(args, 0, http.StatusOK, http.Header{"Content-Type": {"text/html; charset=utf-8"}}, []byte(html))
-		return
+	if resource == document {
+		if html, ok := lookupHTMLFor(w.htmlFor, uri); ok {
+			w.respond(args, 0, http.StatusOK, http.Header{"Content-Type": {"text/html; charset=utf-8"}}, []byte(html))
+			return
+		}
 	}
 	target := w.appURL(uri)
 	if target == uri {

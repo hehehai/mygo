@@ -159,12 +159,14 @@ func (w *window) showContextMenu(m *platform.Menu, c *contextNatives, at point, 
 	m.TidySeparators() // around the items relabel hid
 	var bounds rect
 	comCall(w.controller, ctlGetBounds, uintptr(unsafe.Pointer(&bounds)))
-	dpi := int32(dpiOf(w.hwnd))
-	pt := point{bounds.Left + (at.X*dpi+48)/96, bounds.Top + (at.Y*dpi+48)/96}
 	parent := w.hwnd
 	if w.host != nil && w.host.surface != nil {
 		parent = w.host.surface.hwnd
+	} else if parent == 0 && w.host != nil {
+		parent = w.host.hwnd
 	}
+	dpi := int32(dpiOf(parent))
+	pt := point{bounds.Left + (at.X*dpi+48)/96, bounds.Top + (at.Y*dpi+48)/96}
 	procClientToScreen.Call(parent, uintptr(unsafe.Pointer(&pt)))
 	b := w.b
 	owner := b.menus.newOwner()

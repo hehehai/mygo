@@ -10,6 +10,7 @@ import (
 	"unicode/utf16"
 	"unsafe"
 
+	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/transfer"
 )
 
@@ -76,5 +77,83 @@ func checkTransferDataStream(t *testing.T, format uint16, clipboard bool, payloa
 	}
 	if got, err := oleDataBytes(object, format); err != nil || !bytes.Equal(got, payload) {
 		t.Fatalf("clipboard=%t: oleDataBytes returned %d bytes: %v; want %d", clipboard, len(got), err, len(payload))
+	}
+}
+
+func TestDragDropAllowedOperations(t *testing.T) {
+	cases := []struct {
+		name string
+		req  platform.DragRequest
+		want transfer.Operation
+	}{
+		{
+			name: "zero defaults to copy",
+			req:  platform.DragRequest{},
+			want: transfer.Copy,
+		},
+		{
+			name: "operations only",
+			req:  platform.DragRequest{Operations: transfer.Copy},
+			want: transfer.Copy,
+		},
+		{
+			name: "merges local move with external copy",
+			req:  platform.DragRequest{Operations: transfer.Copy, LocalOperations: transfer.Copy | transfer.Move},
+			want: transfer.Copy | transfer.Move,
+		},
+		{
+			name: "merges local move-only with external copy",
+			req:  platform.DragRequest{Operations: transfer.Copy, LocalOperations: transfer.Move},
+			want: transfer.Copy | transfer.Move,
+		},
+		{
+			name: "move only preserved",
+			req:  platform.DragRequest{Operations: transfer.Move},
+			want: transfer.Move,
+		},
+	}
+	for _, tc := range cases {
+		if got := dragDropAllowedOperations(tc.req); got != tc.want {
+			t.Errorf("%s: dragDropAllowedOperations = %v, want %v", tc.name, got, tc.want)
+		}
+	}
+}
+
+func TestNewDragDataPreferredDropEffect(t *testing.T) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	dropOnce.Do(initDropTarget)
+
+	format := uint16(registerClipboardFormat(winPreferredDropEffectFormat))
+	if format == 0 {
+		t.Fatal("failed to register Preferred DropEffect format")
+	}
+
+	// Copy externally + Move locally sets Preferred DropEffect = DROPEFFECT_COPY
+	// so Windows Explorer defaults to copy rather than moving source files.
+	obj := newDragData(platform.DragRequest{
+		Data:            transfer.TextData("item"),
+		Operations:      transfer.Copy,
+		LocalOperations: transfer.Copy | transfer.Move,
+	})
+	defer release(obj)
+	got, err := oleDataBytes(obj, format)
+	if err != nil {
+		t.Fatalf("oleDataBytes(Preferred DropEffect): %v", err)
+	}
+	want := []byte{dropEffectCopy, 0, 0, 0}
+	if !bytes.Equal(got, want) {
+		t.Fatalf("Preferred DropEffect = %x, want %x", got, want)
+	}
+
+	// When Move is also offered externally, Preferred DropEffect is not injected.
+	objBoth := newDragData(platform.DragRequest{
+		Data:            transfer.TextData("item"),
+		Operations:      transfer.Copy | transfer.Move,
+		LocalOperations: transfer.Copy | transfer.Move,
+	})
+	defer release(objBoth)
+	if _, err := oleDataBytes(objBoth, format); err == nil {
+		t.Fatal("Preferred DropEffect should not be set when external Operations already allows Move")
 	}
 }

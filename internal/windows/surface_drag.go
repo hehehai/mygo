@@ -28,6 +28,11 @@ const (
 	dragDropDrop       = 0x40100
 	dragDropCancel     = 0x40101
 	dragDefaultCursors = 0x40102
+
+	// winPreferredDropEffectFormat is CFSTR_PREFERREDDROPEFFECT, which tells
+	// Windows Explorer the source's preferred default drop effect (e.g. copy)
+	// when DoDragDrop also allows move for in-app targets.
+	winPreferredDropEffectFormat = "Preferred DropEffect"
 )
 
 var (
@@ -345,8 +350,33 @@ func dataGlobal(b []byte) uintptr {
 	return h
 }
 
+// dragDropAllowedOperations returns the OLE dwOKEffects bitmask for
+// DoDragDrop. Unlike AppKit, OLE takes one allowed mask for both in-process
+// and external drop targets, so LocalOperations is merged with Operations to
+// let local move targets negotiate Move (and show the move cursor).
+func dragDropAllowedOperations(r platform.DragRequest) transfer.Operation {
+	allowed := (r.Operations | r.LocalOperations) & (transfer.Copy | transfer.Move)
+	if allowed == transfer.None {
+		return transfer.Copy
+	}
+	return allowed
+}
+
 func newDragData(r platform.DragRequest) uintptr {
-	return newTransferData(r.Data, r.Session, false, false)
+	p := newTransferData(r.Data, r.Session, false, false)
+	if r.Operations == transfer.Copy && r.LocalOperations&transfer.Move != 0 {
+		d := dragObjects[p]
+		f := uint16(registerClipboardFormat(winPreferredDropEffectFormat))
+		if f != 0 && d.providers[f] == nil {
+			if !slices.Contains(d.formats, f) {
+				d.formats = append(d.formats, f)
+			}
+			d.providers[f] = func() ([]byte, error) {
+				return []byte{dropEffectCopy, 0, 0, 0}, nil
+			}
+		}
+	}
+	return p
 }
 
 func newTransferData(data transfer.Data, session string, clipboard, concealed bool) uintptr {
@@ -462,7 +492,8 @@ func (s *surface) StartDataDrag(r platform.DragRequest) {
 	// OLE owns capture during its modal tracking loop.
 	procReleaseCapture.Call()
 	var effect uint32
-	hr, _, _ := procDoDragDrop.Call(data, p, uintptr(r.Operations), uintptr(unsafe.Pointer(&effect)))
+	allowed := dragDropAllowedOperations(r)
+	hr, _, _ := procDoDragDrop.Call(data, p, uintptr(allowed), uintptr(unsafe.Pointer(&effect)))
 	end := screen{}.CursorPoint()
 	result := transfer.Result{Operation: transfer.Operation(effect) & (transfer.Copy | transfer.Move), Point: image.Point{X: end.X, Y: end.Y}}
 	if hr != dragDropDrop {
@@ -626,7 +657,7 @@ func oleOffer(data uintptr, allowed uint32, keys uintptr) (*platform.DataDragEve
 	formats := map[transfer.Format]uint16{}
 	add := func(f uint16) {
 		canonical := oleFormat(f)
-		if canonical == "" || strings.HasPrefix(string(canonical), clipboardLengthPrefix) || strings.ContainsAny(string(canonical), "\x00\r\n") {
+		if canonical == "" || canonical == winPreferredDropEffectFormat || strings.HasPrefix(string(canonical), clipboardLengthPrefix) || strings.ContainsAny(string(canonical), "\x00\r\n") {
 			return
 		}
 		if canonical == platform.DragSessionFormat {

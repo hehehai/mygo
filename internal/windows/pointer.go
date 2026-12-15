@@ -300,6 +300,18 @@ type inputMessageSource struct{ device, origin uint32 }
 // imdtTouchpad is IMDT_TOUCHPAD, the device of a touchpad's input.
 const imdtTouchpad = 0x10
 
+// wheelFromTouchpad reports whether Windows names a touchpad
+// (IMDT_TOUCHPAD) as the source of the wheel message being handled.
+func wheelFromTouchpad() bool {
+	var source inputMessageSource
+	if has(procGetCurrentInputMessageSource) {
+		if ok, _, _ := procGetCurrentInputMessageSource.Call(uintptr(unsafe.Pointer(&source))); ok != 0 {
+			return source.device == imdtTouchpad
+		}
+	}
+	return false
+}
+
 // preciseWheel tells whether the wheel message being handled scrolls by
 // pixels, as a touchpad does, rather than by a mouse wheel's notches.
 func preciseWheel(delta int16) bool {
