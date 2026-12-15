@@ -1449,6 +1449,7 @@ func (v *routeView) transition(old, pg *routePage, from, to string, swiped float
 		}
 	}
 	v.moving = pages
+	e.dirtyWebViews()
 	if pages[0] != nil {
 		e.inertRoots = append(e.inertRoots, old.frame.id)
 	}
@@ -1531,6 +1532,7 @@ func (v *routeView) clearTransition() {
 		}
 		if i == 0 {
 			e.inertRoots = slices.DeleteFunc(e.inertRoots, func(id nodeID) bool { return id == pg.frame.id })
+			e.dirtyWebViews()
 		}
 		if !pg.frame.Valid() {
 			continue
@@ -1677,6 +1679,7 @@ func (v *routeView) drop(pg *routePage) {
 		e.setSlideLayer(pg.frame.id, false, false)
 		// Inert while it went, its id is another's once it is gone.
 		e.inertRoots = slices.DeleteFunc(e.inertRoots, func(id nodeID) bool { return id == pg.frame.id })
+		e.dirtyWebViews()
 		e.remove(pg.frame.id)
 	}
 	delete(v.pages, pg.id)

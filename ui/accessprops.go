@@ -52,6 +52,7 @@ func (el Element) IgnoreInput[V BoolValue](v V) Element {
 			if on && e.focused != 0 && e.within(e.focused, id) {
 				e.setFocus(0, false)
 			}
+			e.dirtyWebViews()
 			if e.n(id).laid {
 				e.rehover()
 			} else {

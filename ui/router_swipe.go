@@ -222,6 +222,7 @@ func (v *routeView) peekStart(prev *routeEntry) {
 	// The page beneath takes neither the pointer nor the focus until it
 	// shows. Cache both in temporary layers while the gesture moves them.
 	e.inertRoots = append(e.inertRoots, under.frame.id)
+	e.dirtyWebViews()
 	// After a jump the layout may have last shown a different child.
 	// Follow the previous entry, including layouts made along the way.
 	for i := 0; i < len(v.r.views); i++ {
@@ -386,6 +387,8 @@ func (p *pagePeek) end(reset bool) {
 			e.clearPeekPose(pg.frame.id)
 		}
 	}
+
+	e.dirtyWebViews()
 	if !reset {
 		return
 	}
