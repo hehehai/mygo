@@ -224,6 +224,9 @@ func (w *window) pinnedState() (uint, bool) {
 // routeScroll sends ev, a scroll event over the web view, to the page or
 // to the content (wheelroute).
 func (w *window) routeScroll(ev id) {
+	if w.scroll.Env == nil {
+		w.scroll.Env = scrollEnv{w}
+	}
 	momentum := uint(send(ev, "momentumPhase"))
 	w.scroll.Scroll(wheelroute.Event{
 		Ref:           uintptr(ev),

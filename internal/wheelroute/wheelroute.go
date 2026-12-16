@@ -134,9 +134,17 @@ type Router struct {
 
 // Set starts afresh with g (a page loaded); held events are let go of.
 func (r *Router) Set(g Routing) {
+	r.routing = g
+	r.ResetGlide()
+}
+
+// ResetGlide lets go of any held events and resets the gesture route to
+// routeNone without changing Routing, so residual momentum glides from before
+// a page load are dropped until a new gesture begins.
+func (r *Router) ResetGlide() {
 	r.drop()
 	r.glideDone()
-	r.routing, r.route, r.dx, r.dy = g, routeNone, 0, 0
+	r.route, r.dx, r.dy = routeNone, 0, 0
 }
 
 // Dropped is how many events of glides the router dropped (a glide of
@@ -159,7 +167,11 @@ func (r *Router) Scroll(e Event) {
 			r.send(routePage, p)
 		}
 		r.pending = nil
-		r.route, r.dx, r.dy = routeUndecided, 0, 0
+		if !r.routing.Active() {
+			r.route, r.dx, r.dy = routePage, 0, 0
+		} else {
+			r.route, r.dx, r.dy = routeUndecided, 0, 0
+		}
 	}
 	switch r.route {
 	case routeView:
@@ -341,7 +353,11 @@ func (r *Router) glideDone() {
 	}
 }
 
-func (r *Router) log(format string, args ...any) { r.Env.Log(format, args...) }
+func (r *Router) log(format string, args ...any) {
+	if r.Env != nil {
+		r.Env.Log(format, args...)
+	}
+}
 
 func routeName(route int) string {
 	switch route {

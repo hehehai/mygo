@@ -43,6 +43,7 @@ func (s *surface) NewWebView(o *platform.WindowOptions, h platform.WindowHandler
 	host := s.w
 	b := host.b
 	v := &window{b: b, h: h, opts: o, win: host.win, host: host, downloads: map[id][2]string{}}
+	v.scroll.Env = scrollEnv{v}
 	withPool(func() {
 		v.delegate = alloc("MyGoWindowDelegate")
 		v.createWebView(NSRect{})
@@ -549,12 +550,11 @@ func webViewMethods() []objc.MethodDef {
 				sendSuper(self, "MyGoWebView", cmd, uintptr(ev))
 			case w.opts != nil && w.opts.ScrollToContainer:
 				scrollWheel(w.host.surface, ev)
-			case w.gest.routesScroll():
-				// A touchpad's gestures over the page may be the
-				// content's (SetGestures, webview_gestures.go).
-				w.routeScroll(ev)
 			default:
-				sendSuper(self, "MyGoWebView", cmd, uintptr(ev))
+				// Route every embedded WebView scroll through wheelroute so
+				// orphaned momentum glides from before SetGestures/LoadURL/LoadHTML
+				// are dropped even when Edges == EdgesPage (inactive routing).
+				w.routeScroll(ev)
 			}
 		}),
 		method("swipeWithEvent:", func(self id, cmd objc.SEL, ev id) {
