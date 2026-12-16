@@ -100,6 +100,87 @@ func TestRightClickOnPointerBeforeContextMenu(t *testing.T) {
 			t.Fatalf("disabled element fired %d handlers, want 0", hits)
 		}
 	})
+
+	t.Run("Dynamic rebuild in OnPointer still opens ContextMenu", func(t *testing.T) {
+		for _, drawn := range []bool{false, true} {
+			name := "SystemMenus"
+			if drawn {
+				name = "PopoverMenus"
+			}
+			t.Run(name, func(t *testing.T) {
+				selected := NewSignal(false)
+				var order []string
+				menuSawSelected := false
+				chosen := ""
+
+				tt := NewTester(func() {
+					if drawn {
+						Current().SetMenuPresentation(PopoverMenus)
+					}
+					Box().Style(fill).Children(func() {
+						Dynamic(func() {
+							isSel := selected.Get()
+							label := "Card"
+							if isSel {
+								label = "Card Selected"
+							}
+							Box().Style(
+								style.Position(style.Absolute), style.Left(20), style.Top(20),
+								style.Width(120), style.Height(80),
+							).OnPointer(func(ev PointerEvent) {
+								if ev.Kind == PointerPress && ev.Button == 1 {
+									order = append(order, "pointer")
+									selected.Set(true)
+								}
+							}).ContextMenu(func(m *Menu) {
+								order = append(order, "menu")
+								menuSawSelected = selected.Peek()
+								m.Item("Open Card").OnClick(func() { chosen = "Open Card" })
+							}).Children(func() {
+								Text(label)
+							})
+						})
+					})
+				}, 300, 240)
+
+				// Right-click press + release (Windows WM_RBUTTONDOWN -> WM_RBUTTONUP).
+				at := Point{60, 50}
+				tt.PressButton(at, 1, 1)
+				if len(order) != 2 || order[0] != "pointer" || order[1] != "menu" {
+					t.Fatalf("order = %v, want [pointer menu]", order)
+				}
+				if !menuSawSelected {
+					t.Fatal("ContextMenu did not see signal updated by OnPointer before Dynamic rebuild")
+				}
+				if tt.e.pressed != 0 {
+					t.Fatalf("engine.pressed = %d after ContextMenu opened, want 0", tt.e.pressed)
+				}
+
+				tt.ReleaseButton(at, 1)
+				tt.Frame()
+
+				if drawn {
+					if tt.SystemMenu() != nil {
+						t.Fatal("PopoverMenus unexpectedly opened system menu")
+					}
+					if !tt.HasText("Open Card") {
+						t.Fatalf("PopoverMenus context menu missing or closed after WM_RBUTTONUP; texts=%q", tt.Texts())
+					}
+					tt.Click("Open Card")
+					if chosen != "Open Card" {
+						t.Fatalf("chosen = %q, want %q", chosen, "Open Card")
+					}
+					if tt.HasText("Open Card") {
+						t.Fatal("PopoverMenus context menu did not close after choosing item")
+					}
+				} else {
+					if tt.SystemMenu() == nil {
+						t.Fatal("SystemMenus context menu was lost after Dynamic rebuild")
+					}
+				}
+			})
+		}
+	})
 }
 
 // P0-3a: Covers of a posed/scaled WebView must use each cover's own shownBox

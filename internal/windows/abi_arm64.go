@@ -3,7 +3,6 @@
 package windows
 
 import (
-	"cmp"
 	"strconv"
 	"unsafe"
 )
@@ -15,28 +14,33 @@ func putBounds(controller uintptr, r rect) {
 		uintptr(uint32(r.Right))|uintptr(uint32(r.Bottom))<<32)
 }
 
+// putZoomCSS applies a CSS style.zoom multiplier to the current document.
+func putZoomCSS(w *window, css float64) {
+	w.Eval("document.documentElement.style.zoom=" + strconv.FormatFloat(css, 'f', -1, 64))
+}
+
 // Go's Windows ARM64 calls do not set the floating point registers, which
 // ICoreWebView2Controller::put_ZoomFactor reads: zoom with CSS instead,
 // over the controller's zoom, which the user's Ctrl+wheel sets, so that
 // the page shows at f in all.
 func putZoom(w *window, f float64) {
-	w.Eval("document.documentElement.style.zoom=" + strconv.FormatFloat(f/cmp.Or(w.userZoom, 1), 'f', -1, 64))
+	if w.scriptZoom.current() != f {
+		w.scriptZoom.setZoom(f)
+	}
+	putZoomCSS(w, w.scriptZoom.cssZoom())
 }
 
 const zoomByScript = true
 
 // userZoomed takes the controller's zoom, which only the user changes
 // here (Ctrl+wheel), or WebView2 as the page navigates to another site,
-// after it changed, and reports whether it is new. The page's zoom is
-// the CSS one times it.
+// after it changed, and reports whether it is new.
 func (w *window) userZoomed() bool {
 	var f float64
 	comCall(w.controller, ctlGetZoomFactor, uintptr(unsafe.Pointer(&f)))
-	old := cmp.Or(w.userZoom, 1)
-	if f <= 0 || f == old {
+	if !w.scriptZoom.controllerZoomChanged(f) {
 		return false
 	}
-	w.zoom *= f / old
-	w.userZoom = f
+	w.zoom = w.scriptZoom.current()
 	return true
 }

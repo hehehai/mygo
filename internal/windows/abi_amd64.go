@@ -18,6 +18,8 @@ func putZoom(w *window, f float64) {
 	comCall(w.controller, ctlPutZoomFactor, uintptr(math.Float64bits(f)))
 }
 
+func putZoomCSS(*window, float64) {}
+
 const zoomByScript = false
 
 // userZoomed takes the controller's zoom as the page's after it changed,

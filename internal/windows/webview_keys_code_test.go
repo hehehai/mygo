@@ -1,12 +1,15 @@
 package windows
 
 import (
-	"os"
+	_ "embed"
 	"strings"
 	"testing"
 
 	"github.com/egoist/mygo/internal/platform"
 )
+
+//go:embed keys.js
+var testKeysJS string
 
 func TestDOMCodeKey(t *testing.T) {
 	for ch := byte('A'); ch <= 'Z'; ch++ {
@@ -188,15 +191,10 @@ func TestResolveWebViewKey(t *testing.T) {
 }
 
 func TestKeysJSPayloadIncludesCode(t *testing.T) {
-	b, err := os.ReadFile("keys.js")
-	if err != nil {
-		t.Fatal(err)
-	}
-	src := string(b)
-	if !strings.Contains(src, `"mygoUnhandledKey"`) {
+	if !strings.Contains(testKeysJS, `"mygoUnhandledKey"`) {
 		t.Fatal("keys.js does not call mygoUnhandledKey")
 	}
-	if !strings.Contains(src, "c:e.code") {
+	if !strings.Contains(testKeysJS, "c:e.code") {
 		t.Fatal("keys.js payload does not include c:e.code")
 	}
 }

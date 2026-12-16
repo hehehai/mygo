@@ -4,7 +4,6 @@ package windows
 
 import (
 	"bytes"
-	"cmp"
 	"context"
 	"encoding/base64"
 	"encoding/json"
@@ -494,12 +493,18 @@ func (w *window) navigationStarting(_, args uintptr) {
 	}
 	if !w.h.WillNavigate(nav) {
 		w.nav.cancelStarting(match)
+		if zoomByScript {
+			w.scriptZoom.cancelNavigation(w.loading || len(w.nav.pending) > 0)
+		}
 		comCall(args, navStartingPutCancel, 1)
 		return
 	}
 	// LoadHTML serves its document to its navigation, which may request
 	// it more than once, and not to later ones.
 	w.nav.commitStarting(match)
+	if zoomByScript {
+		w.scriptZoom.beginNavigation()
+	}
 	w.loading = true
 	w.navigating = uri
 	w.h.NavigationStarted(uri)
@@ -536,8 +541,10 @@ func (w *window) navigationCompleted(_, args uintptr) {
 			comCall(w.webview, wvReload)
 			return
 		}
-		if zoomByScript && w.zoom != cmp.Or(w.userZoom, 1) {
-			putZoom(w, w.zoom) // a new document starts without CSS zoom
+		if zoomByScript {
+			if css, need := w.scriptZoom.navigationCompleted(true); need {
+				putZoomCSS(w, css) // a new document starts without CSS zoom
+			}
 		}
 		w.h.LoadFinished()
 		return
@@ -546,6 +553,9 @@ func (w *window) navigationCompleted(_, args uintptr) {
 	comCall(args, navCompletedGetWebErrorStatus, uintptr(unsafe.Pointer(&status)))
 	if status == 14 { // COREWEBVIEW2_WEB_ERROR_STATUS_OPERATION_CANCELED: another navigation
 		return
+	}
+	if zoomByScript {
+		w.scriptZoom.navigationCompleted(false)
 	}
 	w.h.LoadFailed(w.URL(), int(status), "navigation failed (COREWEBVIEW2_WEB_ERROR_STATUS "+strconv.Itoa(int(status))+")")
 }
@@ -802,8 +812,14 @@ func (w *window) LoadURL(raw string) {
 	w.withWebView(func() {
 		target := w.webURL(raw)
 		tok := w.nav.expectURL(target)
+		if zoomByScript {
+			w.scriptZoom.beginNavigation()
+		}
 		if failed(comCall(w.webview, wvNavigate, uintptr(unsafe.Pointer(u16(target))))) {
 			w.nav.rollback(tok)
+			if zoomByScript {
+				w.scriptZoom.cancelNavigation(w.loading || len(w.nav.pending) > 0)
+			}
 		}
 	})
 }
@@ -812,8 +828,14 @@ func (w *window) LoadHTML(html, baseURL string) {
 	w.withWebView(func() {
 		if !servedAtBase(baseURL) {
 			tok := w.nav.expectHTMLString()
+			if zoomByScript {
+				w.scriptZoom.beginNavigation()
+			}
 			if failed(comCall(w.webview, wvNavigateToString, uintptr(unsafe.Pointer(u16(html))))) {
 				w.nav.rollback(tok)
+				if zoomByScript {
+					w.scriptZoom.cancelNavigation(w.loading || len(w.nav.pending) > 0)
+				}
 			}
 			return
 		}
@@ -824,8 +846,14 @@ func (w *window) LoadHTML(html, baseURL string) {
 		if w.appURL(key) == key { // not covered by the filters of the schemes
 			w.addFilter(key)
 		}
+		if zoomByScript {
+			w.scriptZoom.beginNavigation()
+		}
 		if failed(comCall(w.webview, wvNavigate, uintptr(unsafe.Pointer(u16(target))))) {
 			w.nav.rollback(tok)
+			if zoomByScript {
+				w.scriptZoom.cancelNavigation(w.loading || len(w.nav.pending) > 0)
+			}
 		}
 	})
 }
@@ -1047,6 +1075,9 @@ func devtoolsFailure(method, answer string, err error) error {
 
 func (w *window) SetZoom(f float64) {
 	w.zoom = f
+	if zoomByScript {
+		w.scriptZoom.setZoom(f)
+	}
 	w.withWebView(func() { putZoom(w, f) })
 }
 
