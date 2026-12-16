@@ -394,3 +394,197 @@ func TestChangedAfterSet(t *testing.T) {
 		t.Errorf("went %s (dropped %d)", got, r.Dropped())
 	}
 }
+
+// TestRouterDropsOrphanedMomentumWhenInactive verifies that even when routing
+// is inactive (EdgesPage, Sideways: false), residual momentum after Set is
+// dropped, while a fresh gesture goes straight to the page without 3pt
+// buffering or AskWait delay and keeps its own momentum glide.
+func TestRouterDropsOrphanedMomentumWhenInactive(t *testing.T) {
+	env := newEnv(0xf)
+	r := &Router{Env: env}
+	r.Set(Routing{Edges: EdgesPage})
+	if r.Routing().Active() {
+		t.Fatalf("expected inactive routing")
+	}
+
+	orphaned := glideOf(10, 10, 5, -30)
+	for _, e := range orphaned {
+		r.Scroll(e)
+	}
+	if got := env.took(); got != "" {
+		t.Fatalf("orphaned momentum went %q, want nowhere", got)
+	}
+	if r.Dropped() != len(orphaned) {
+		t.Fatalf("dropped %d, want %d", r.Dropped(), len(orphaned))
+	}
+
+	// A new gesture with sub-3pt travel must reach the page immediately
+	// (no 3pt buffering, no Keep/AskWait).
+	r.Scroll(Event{Ref: 20, Phase: PhaseBegan, DY: -1, At: 11, Precise: true})
+	if got := env.took(); got != "page 20" {
+		t.Fatalf("PhaseBegan went %q, want %q", got, "page 20")
+	}
+	if len(r.pending) != 0 || len(env.timers) != 0 || len(env.kept) != 0 {
+		t.Fatalf("expected zero buffering: pending=%d timers=%d kept=%d", len(r.pending), len(env.timers), len(env.kept))
+	}
+	r.Scroll(Event{Ref: 21, Phase: PhaseChanged, DY: -1, At: 11 + 1.0/60, Precise: true})
+	if got := env.took(); got != "page 21" {
+		t.Fatalf("PhaseChanged went %q, want %q", got, "page 21")
+	}
+	r.Scroll(Event{Ref: 22, Phase: PhaseEnded, DY: 0, At: 11 + 2.0/60, Precise: true})
+	if got := env.took(); got != "page 22" {
+		t.Fatalf("PhaseEnded went %q, want %q", got, "page 22")
+	}
+
+	// The new gesture's own momentum must also reach the page.
+	for _, e := range glideOf(23, 11+3.0/60, 3, -10) {
+		r.Scroll(e)
+	}
+	if got, want := env.took(), "page 23, page 24, page 25"; got != want {
+		t.Fatalf("own momentum went %q, want %q", got, want)
+	}
+	if r.Dropped() != len(orphaned) {
+		t.Errorf("dropped %d, want %d", r.Dropped(), len(orphaned))
+	}
+
+	// PhaseMayBegin also transitions directly to routePage after orphaned momentum.
+	r.Set(Routing{Edges: EdgesPage})
+	for _, e := range glideOf(30, 12, 2, -20) {
+		r.Scroll(e)
+	}
+	if got := env.took(); got != "" {
+		t.Fatalf("second orphaned momentum went %q, want nowhere", got)
+	}
+	r.Scroll(Event{Ref: 40, Phase: PhaseMayBegin, At: 13, Precise: true})
+	r.Scroll(Event{Ref: 41, Phase: PhaseBegan, DY: -1, At: 13 + 1.0/60, Precise: true})
+	if got, want := env.took(), "page 40, page 41"; got != want {
+		t.Fatalf("MayBegin+Began went %q, want %q", got, want)
+	}
+	if r.Dropped() != len(orphaned)+2 {
+		t.Errorf("dropped %d, want %d", r.Dropped(), len(orphaned)+2)
+	}
+	if l := env.leaks(); len(l) > 0 {
+		t.Errorf("events not let go of: %v", l)
+	}
+}
+
+// TestRouterResetGlideDropsNextMomentum verifies that ResetGlide preserves
+// Routing, drops residual momentum from an active routePage/routeView/routeAsking
+// gesture, releases held events, and restores normal routing on the next PhaseBegan.
+func TestRouterResetGlideDropsNextMomentum(t *testing.T) {
+	t.Run("from routePage", func(t *testing.T) {
+		env := newEnv(PinnedTop | PinnedLeft | PinnedRight)
+		r := &Router{Env: env}
+		r.Set(vertical)
+		for _, e := range gesture(1, 10, 4, -40, 0) {
+			r.Scroll(e)
+		}
+		glide := glideOf(10, 11, 6, -30)
+		r.Scroll(glide[0])
+		if got, want := env.took(), "page 1, page 2, page 3, page 4, page 10"; got != want {
+			t.Fatalf("before ResetGlide went %q, want %q", got, want)
+		}
+
+		r.ResetGlide()
+		if got := r.Routing(); got.Sideways || got.Edges != EdgesAll || got.EdgesSideways {
+			t.Fatalf("ResetGlide changed Routing: %+v", got)
+		}
+
+		for _, e := range glide[1:] {
+			r.Scroll(e)
+		}
+		if got := env.took(); got != "" {
+			t.Fatalf("residual momentum after ResetGlide went %q, want nowhere", got)
+		}
+		if r.Dropped() != len(glide)-1 {
+			t.Fatalf("dropped %d, want %d", r.Dropped(), len(glide)-1)
+		}
+
+		// Next gesture routes using the preserved Routing (EdgesAll at bottom -> view).
+		env.pinned = PinnedBottom | PinnedLeft | PinnedRight
+		evs := gesture(50, 12, 4, -40, 2)
+		for i, e := range evs {
+			r.Scroll(e)
+			if i == 0 {
+				r.NotHandled(e.Ref, e.At)
+			}
+		}
+		if got, want := env.took(), "page 50, view 50, view 51, view 52, view 53, view 54, view 55"; got != want {
+			t.Fatalf("next gesture went %q, want %q", got, want)
+		}
+		if l := env.leaks(); len(l) > 0 {
+			t.Errorf("events not let go of: %v", l)
+		}
+	})
+
+	t.Run("from routeView", func(t *testing.T) {
+		env := newEnv(0xf)
+		r := &Router{Env: env}
+		want := Routing{Sideways: true, Edges: EdgesAll}
+		r.Set(want)
+		evs := gesture(1, 10, 4, -40, 0)
+		for i, e := range evs {
+			r.Scroll(e)
+			if i == 0 {
+				r.NotHandled(e.Ref, e.At)
+			}
+		}
+		glide := glideOf(10, 11, 6, -30)
+		r.Scroll(glide[0])
+		env.took()
+
+		r.ResetGlide()
+		if got := r.Routing(); got.Sideways != want.Sideways || got.Edges != want.Edges || got.EdgesSideways != want.EdgesSideways {
+			t.Fatalf("ResetGlide changed Routing: %+v", got)
+		}
+
+		for _, e := range glide[1:] {
+			r.Scroll(e)
+		}
+		if got := env.took(); got != "" {
+			t.Fatalf("residual momentum after ResetGlide went %q, want nowhere", got)
+		}
+		if r.Dropped() != len(glide)-1 {
+			t.Fatalf("dropped %d, want %d", r.Dropped(), len(glide)-1)
+		}
+
+		// Next sideways gesture routes to view using the preserved Sideways: true.
+		r.Scroll(Event{Ref: 60, Phase: PhaseBegan, DX: -40, At: 12, Precise: true})
+		r.Scroll(Event{Ref: 61, Phase: PhaseChanged, DX: -40, At: 12 + 1.0/60, Precise: true})
+		r.Scroll(Event{Ref: 62, Phase: PhaseEnded, DX: 0, At: 12 + 2.0/60, Precise: true})
+		if got, want := env.took(), "view 60, view 61, view 62"; got != want {
+			t.Fatalf("next sideways gesture went %q, want %q", got, want)
+		}
+		if l := env.leaks(); len(l) > 0 {
+			t.Errorf("events not let go of: %v", l)
+		}
+	})
+
+	t.Run("from routeAsking releases held events", func(t *testing.T) {
+		env := newEnv(0xf)
+		r := &Router{Env: env}
+		r.Set(vertical)
+		evs := gesture(1, 10, 3, -40, 0)
+		r.Scroll(evs[0])
+		r.Scroll(evs[1])
+		env.took()
+
+		r.ResetGlide()
+		env.fire()
+		if got := env.took(); got != "" {
+			t.Fatalf("stale timer after ResetGlide sent %q, want nowhere", got)
+		}
+		for _, e := range glideOf(20, 11, 3, -30) {
+			r.Scroll(e)
+		}
+		if got := env.took(); got != "" {
+			t.Fatalf("residual momentum went %q, want nowhere", got)
+		}
+		if r.Dropped() != 3 {
+			t.Fatalf("dropped %d, want 3", r.Dropped())
+		}
+		if l := env.leaks(); len(l) > 0 {
+			t.Errorf("events not let go of: %v", l)
+		}
+	})
+}
