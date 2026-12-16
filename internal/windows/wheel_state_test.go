@@ -307,3 +307,46 @@ func TestWheelStateIsPinchPredicate(t *testing.T) {
 		}
 	}
 }
+
+func TestWheelStatePinchStripsSyntheticModCtrl(t *testing.T) {
+	var ws wheelState
+	t0 := time.Date(2026, 12, 16, 12, 0, 0, 0, time.UTC)
+
+	// Driver leaves synthetic VK_CONTROL in thread key state (mods includes ModCtrl)
+	// even though physicalCtrl is false: PointerZoom must strip ModCtrl.
+	r := ws.handleWheel(t0, false, 36, wheelMkControl, false, true, 100, 80, 3, platform.ModCtrl)
+	if r.n != 1 || r.events[0].Kind != platform.PointerZoom || r.events[0].Phase != platform.GestureBegan {
+		t.Fatalf("pinch start: got n=%d ev=%+v", r.n, r.events[0])
+	}
+	if r.events[0].Mods != 0 {
+		t.Fatalf("GestureBegan Mods = %v, want 0 (ModCtrl stripped)", r.events[0].Mods)
+	}
+
+	// Follow-up frame with ModCtrl|ModAlt strips ModCtrl while keeping ModAlt.
+	r = ws.handleWheel(t0.Add(16*time.Millisecond), false, -24, wheelMkControl, false, true, 105, 85, 3, platform.ModCtrl|platform.ModAlt)
+	if r.n != 1 || r.events[0].Kind != platform.PointerZoom || r.events[0].Phase != platform.GestureChanged {
+		t.Fatalf("pinch changed: got n=%d ev=%+v", r.n, r.events[0])
+	}
+	if r.events[0].Mods != platform.ModAlt {
+		t.Fatalf("GestureChanged Mods = %v, want ModAlt", r.events[0].Mods)
+	}
+
+	// pinchTimeout emits GestureEnded with ModCtrl still stripped.
+	ev, kill, ok := ws.pinchTimeout()
+	if !kill || !ok || ev.Kind != platform.PointerZoom || ev.Phase != platform.GestureEnded || ev.Mods != platform.ModAlt {
+		t.Fatalf("pinchTimeout = (ev=%+v, kill=%v, ok=%v), want GestureEnded ModAlt", ev, kill, ok)
+	}
+
+	// endPinch also emits GestureEnded with ModCtrl stripped.
+	ws.handleWheel(t0.Add(40*time.Millisecond), false, 30, wheelMkControl, false, true, 10, 20, 3, platform.ModCtrl)
+	ev, kill, ok = ws.endPinch()
+	if !kill || !ok || ev.Kind != platform.PointerZoom || ev.Phase != platform.GestureEnded || ev.Mods != 0 {
+		t.Fatalf("endPinch = (ev=%+v, kill=%v, ok=%v), want GestureEnded Mods=0", ev, kill, ok)
+	}
+
+	// Physical Ctrl+Wheel still preserves ModCtrl on PointerScroll.
+	r = ws.handleWheel(t0.Add(60*time.Millisecond), false, 120, wheelMkControl, true, false, 10, 20, 3, platform.ModCtrl)
+	if r.n != 1 || r.events[0].Kind != platform.PointerScroll || r.events[0].Mods != platform.ModCtrl {
+		t.Fatalf("physical Ctrl+wheel = %+v, want PointerScroll ModCtrl", r.events[0])
+	}
+}

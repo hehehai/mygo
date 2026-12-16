@@ -336,7 +336,7 @@ func (s *surface) NewWebView(o *platform.WindowOptions, h platform.WindowHandler
 	}
 	v := &window{
 		b: b, h: h, opts: o, host: s.w, zoom: 1,
-		htmlFor: map[string]string{}, calls: map[int]func(string, error){},
+		calls: map[int]func(string, error){},
 	}
 	if o.BackgroundColor != nil {
 		c := *o.BackgroundColor

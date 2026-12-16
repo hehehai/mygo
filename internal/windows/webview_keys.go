@@ -88,24 +88,36 @@ func (w *window) bindingCalled(_, args uintptr) {
 	}
 	var key struct {
 		K uint32 `json:"k"` // the virtual key, as Chromium's keyCode is on Windows
+		C string `json:"c"` // the DOM KeyboardEvent.code (physical key position)
 		M uint8  `json:"m"`
 		R bool   `json:"r"`
 	}
 	if json.Unmarshal([]byte(call.Payload), &key) != nil {
 		return
 	}
-	if ev, ok := unhandledKey(w, uintptr(key.K), platform.Modifiers(key.M), key.R); ok && w.host != nil && !w.host.closed && w.host.surface != nil {
+	if ev, ok := unhandledKey(w, uintptr(key.K), key.C, platform.Modifiers(key.M), key.R); ok && w.host != nil && !w.host.closed && w.host.surface != nil {
 		w.host.surface.send(ev)
 	}
 }
 
 // unhandledKey returns the event of a key a page left unhandled, by its
-// virtual key: none for Tab, a modifier key or a key the content does not
-// know.
-func unhandledKey(w *window, vk uintptr, mods platform.Modifiers, repeat bool) (platform.SurfaceEvent, bool) {
-	k := vkKey(vk)
-	if k == platform.KeyUnknown || k == platform.KeyTab || modifierKey(vk) {
+// virtual key and DOM code: none for Tab, a modifier key, an IME/injected
+// key, or an unknown layout key unless platform.KeyByPosition allows it by
+// physical key position.
+func unhandledKey(w *window, vk uintptr, code string, mods platform.Modifiers, repeat bool) (platform.SurfaceEvent, bool) {
+	if vk == vkProcessKey || vk == vkPacket {
 		return platform.SurfaceEvent{}, false
 	}
-	return platform.SurfaceEvent{Kind: platform.WebViewKey, Key: k, Mods: mods & (platform.ModShift | platform.ModCtrl | platform.ModAlt | platform.ModSuper), Repeat: repeat, WebView: w}, true
+	k, physical, mods, ok := resolveWebViewKey(vkKey(vk), domCodeKey(code), modifierKey(vk), mods)
+	if !ok {
+		return platform.SurfaceEvent{}, false
+	}
+	return platform.SurfaceEvent{
+		Kind:        platform.WebViewKey,
+		Key:         k,
+		PhysicalKey: physical,
+		Mods:        mods,
+		Repeat:      repeat,
+		WebView:     w,
+	}, true
 }

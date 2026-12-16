@@ -465,26 +465,24 @@ func (w *window) leavePageFullScreen() {
 func (w *window) navigationStarting(_, args uintptr) {
 	var p uintptr
 	comCall(args, navStartingGetURI, uintptr(unsafe.Pointer(&p)))
-	uri := w.appURL(takeWstr(p))
+	rawURI := takeWstr(p)
+	uri := w.appURL(rawURI)
 	var user int32
 	comCall(args, navStartingGetIsUserInitiated, uintptr(unsafe.Pointer(&user)))
 	kind := navigationKind(args)
 	nav := platform.Navigation{URL: uri, IsMainFrame: true, UserInitiated: user != 0, Unasked: kind == navReload || kind == navBackOrForward, Reload: kind == navReload}
-	if w.programmatic {
-		w.programmatic = false
+	match := w.nav.matchStarting(rawURI)
+	if match.programmatic {
 		nav.Unasked = true
 	}
 	if !w.h.WillNavigate(nav) {
+		w.nav.cancelStarting(match)
 		comCall(args, navStartingPutCancel, 1)
 		return
 	}
 	// LoadHTML serves its document to its navigation, which may request
 	// it more than once, and not to later ones.
-	if w.htmlNext {
-		w.htmlNext = false
-	} else {
-		clear(w.htmlFor)
-	}
+	w.nav.commitStarting(match)
 	w.loading = true
 	w.navigating = uri
 	w.h.NavigationStarted(uri)
@@ -515,6 +513,7 @@ func (w *window) navigationCompleted(_, args uintptr) {
 	var ok int32
 	comCall(args, navCompletedGetIsSuccess, uintptr(unsafe.Pointer(&ok)))
 	if ok != 0 {
+		w.nav.completedSuccess()
 		if w.reloadAdopted {
 			w.reloadAdopted = false
 			comCall(w.webview, wvReload)
@@ -780,31 +779,33 @@ func pageEditKey(key accelKey) bool {
 
 func (w *window) LoadURL(raw string) {
 	w.withWebView(func() {
-		w.programmatic = true
-		comCall(w.webview, wvNavigate, uintptr(unsafe.Pointer(u16(w.webURL(raw)))))
+		target := w.webURL(raw)
+		tok := w.nav.expectURL(target)
+		if failed(comCall(w.webview, wvNavigate, uintptr(unsafe.Pointer(u16(target))))) {
+			w.nav.rollback(tok)
+		}
 	})
 }
 
 func (w *window) LoadHTML(html, baseURL string) {
 	w.withWebView(func() {
-		w.programmatic = true
 		if !servedAtBase(baseURL) {
-			comCall(w.webview, wvNavigateToString, uintptr(unsafe.Pointer(u16(html))))
+			tok := w.nav.expectHTMLString()
+			if failed(comCall(w.webview, wvNavigateToString, uintptr(unsafe.Pointer(u16(html))))) {
+				w.nav.rollback(tok)
+			}
 			return
 		}
 		// Serve the document at its base URL, so relative URLs, the origin
 		// and custom schemes work as in the other backends.
 		target := w.webURL(baseURL)
-		key := canonicalWebViewURI(target)
-		w.htmlFor[key] = html
-		if key != target {
-			w.htmlFor[target] = html
-		}
-		w.htmlNext = true
+		key, tok := w.nav.expectHTML(html, target)
 		if w.appURL(key) == key { // not covered by the filters of the schemes
 			w.addFilter(key)
 		}
-		comCall(w.webview, wvNavigate, uintptr(unsafe.Pointer(u16(target))))
+		if failed(comCall(w.webview, wvNavigate, uintptr(unsafe.Pointer(u16(target))))) {
+			w.nav.rollback(tok)
+		}
 	})
 }
 
@@ -1396,7 +1397,7 @@ func (w *window) resourceRequested(_, args uintptr) {
 	}
 
 	if resource == document {
-		if html, ok := lookupHTMLFor(w.htmlFor, uri); ok {
+		if html, ok := w.nav.lookupHTML(uri); ok {
 			w.respond(args, 0, http.StatusOK, http.Header{"Content-Type": {"text/html; charset=utf-8"}}, []byte(html))
 			return
 		}
