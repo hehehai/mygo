@@ -54,7 +54,7 @@ const ADJUSTABLE = 'input[type="range"],input[type="radio"],audio[controls],vide
       setTimeout(() => {
         if (e.defaultPrevented) return;
         try {
-          w[BINDING](JSON.stringify({ k: e.keyCode, m: mods, r: e.repeat }));
+          w[BINDING](JSON.stringify({ k: e.keyCode, c: e.code, m: mods, r: e.repeat }));
         } catch {
           // No binding: the document is going.
         }

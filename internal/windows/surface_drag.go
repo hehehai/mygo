@@ -50,6 +50,7 @@ var (
 	dragObjects          = map[uintptr]*dragDataObject{}
 	dragSources          = map[uintptr]*oleDragSource{}
 	formatEnums          = map[uintptr]*formatEnum{}
+	activeDragSource     *oleDragSource
 )
 
 // CF_UNICODETEXT uses CRLF line endings. Match CRLF before a lone CR or LF.
@@ -71,8 +72,10 @@ type dragDataObject struct {
 	fileData func(formatEtc, *stgMedium) uintptr
 }
 type oleDragSource struct {
-	vtbl     *[5]uintptr
-	refs     int32
+	vtbl *[5]uintptr
+	refs int32
+	data uintptr
+	localDragState
 	canceled bool
 	dropped  bool // QueryContinueDrag accepted the button release
 	escaped  bool // Escape or CancelDataDrag ended the drag
@@ -147,6 +150,14 @@ func initDataSource() {
 				d.err = err
 				return eFail
 			}
+			if f.Tymed&tymedHGlobal != 0 {
+				h := dataGlobal(b)
+				if h == 0 {
+					return eFail
+				}
+				*(*stgMedium)(native(medium)) = stgMedium{Tymed: tymedHGlobal, Handle: h}
+				return sOK
+			}
 			if f.Tymed&tymedStream != 0 {
 				stream := memStream(b)
 				if stream == 0 {
@@ -162,12 +173,7 @@ func initDataSource() {
 				*(*stgMedium)(native(medium)) = stgMedium{Tymed: tymedStream, Handle: stream}
 				return sOK
 			}
-			h := dataGlobal(b)
-			if h == 0 {
-				return eFail
-			}
-			*(*stgMedium)(native(medium)) = stgMedium{Tymed: tymedHGlobal, Handle: h}
-			return sOK
+			return dvFormatEtc
 		}),
 		notImpl,
 		syscall.NewCallback(func(this, format uintptr) uintptr {
@@ -260,7 +266,15 @@ func initDataSource() {
 			}
 			return sOK
 		}),
-		syscall.NewCallback(func(this, effect uintptr) uintptr { return dragDefaultCursors }),
+		syscall.NewCallback(func(this, effect uintptr) uintptr {
+			if s := dragSources[this]; s != nil && s.useMoveCursor(uint32(effect)) {
+				if h, _, _ := procLoadCursorW.Call(0, idcArrow); h != 0 {
+					procSetCursor.Call(h)
+					return sOK
+				}
+			}
+			return dragDefaultCursors
+		}),
 	}
 	formatEnumVtbl = [7]uintptr{
 		syscall.NewCallback(func(this, riid, out uintptr) uintptr { return query(this, riid, out, iidIEnumFormatEtc) }),
@@ -363,18 +377,6 @@ func dataGlobal(b []byte) uintptr {
 	copy(unsafe.Slice((*byte)(native(p)), len(b)), b)
 	procGlobalUnlock.Call(h)
 	return h
-}
-
-// dragDropAllowedOperations returns the OLE dwOKEffects bitmask for
-// DoDragDrop. Unlike AppKit, OLE takes one allowed mask for both in-process
-// and external drop targets, so LocalOperations is merged with Operations to
-// let local move targets negotiate Move (and show the move cursor).
-func dragDropAllowedOperations(r platform.DragRequest) transfer.Operation {
-	allowed := (r.Operations | r.LocalOperations) & (transfer.Copy | transfer.Move)
-	if allowed == transfer.None {
-		return transfer.Copy
-	}
-	return allowed
 }
 
 func newDragData(r platform.DragRequest) uintptr {
@@ -499,19 +501,32 @@ func (s *surface) StartDataDrag(r platform.DragRequest) {
 
 func (s *surface) runDataDrag(r platform.DragRequest, data uintptr, source *oleDragSource) {
 	source.vtbl, source.refs = &dragSourceVtbl, 1
+	if source.data == 0 {
+		source.data = data
+	}
+	if source.extOps == 0 {
+		source.localDragState = initLocalDragState(r)
+	}
 	p := uintptr(unsafe.Pointer(source))
 	dragSources[p] = source
 	s.dragSource = source
+	prevActive := activeDragSource
+	activeDragSource = source
+	defer func() {
+		if activeDragSource == source {
+			activeDragSource = prevActive
+		}
+	}()
 	if len(r.Preview) > 0 {
 		s.dragImage(r, data)
 	}
 	// OLE owns capture during its modal tracking loop.
 	procReleaseCapture.Call()
 	var effect uint32
-	allowed := dragDropAllowedOperations(r)
+	allowed := source.extOps
 	hr, _, _ := procDoDragDrop.Call(data, p, uintptr(allowed), uintptr(unsafe.Pointer(&effect)))
 	end := screen{}.CursorPoint()
-	result := transfer.Result{Operation: transfer.Operation(effect) & (transfer.Copy | transfer.Move), Point: image.Point{X: end.X, Y: end.Y}}
+	result := transfer.Result{Operation: source.finalOperation(effect), Point: image.Point{X: end.X, Y: end.Y}}
 	if hr != dragDropDrop {
 		source.dropped = false
 		result.Operation = transfer.None

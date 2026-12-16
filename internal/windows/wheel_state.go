@@ -105,20 +105,24 @@ func (w *wheelState) handleWheel(now time.Time, horizontal bool, delta int16, wP
 		wParamLow |= wheelMkShift
 	}
 	if w.isPinch(horizontal, delta, wParamLow, physicalCtrl) {
+		// Strip ModCtrl on synthetic touchpad pinch events: some touchpad
+		// drivers leave a synthesized VK_CONTROL in the thread key state
+		// even when no physical Ctrl key is held.
+		pinchMods := mods &^ platform.ModCtrl
 		phase := platform.GestureChanged
 		if !w.pinching {
 			phase = platform.GestureBegan
 			w.pinching = true
 		}
-		w.pinchX, w.pinchY, w.pinchMods = x, y, mods
+		w.pinchX, w.pinchY, w.pinchMods = x, y, pinchMods
 		w.timerArmed = true
 		res.events[0] = platform.SurfaceEvent{
-			Kind:  platform.PointerZoom,
-			X:     x,
-			Y:     y,
-			Scale: math.Exp(float64(delta) / wheelDelta * math.Ln2 / 3),
+			Kind:    platform.PointerZoom,
+			X:       x,
+			Y:       y,
+			Scale:   math.Exp(float64(delta) / wheelDelta * math.Ln2 / 3),
 			Gesture: phase,
-			Mods:  mods,
+			Mods:    pinchMods,
 		}
 		res.n = 1
 		res.timer = wheelTimerReset
@@ -174,12 +178,12 @@ func (w *wheelState) endPinch() (ev platform.SurfaceEvent, killTimer, ok bool) {
 	}
 	w.pinching = false
 	return platform.SurfaceEvent{
-		Kind:  platform.PointerZoom,
-		X:     w.pinchX,
-		Y:     w.pinchY,
-		Scale: 1,
+		Kind:    platform.PointerZoom,
+		X:       w.pinchX,
+		Y:       w.pinchY,
+		Scale:   1,
 		Gesture: platform.GestureEnded,
-		Mods:  w.pinchMods,
+		Mods:    w.pinchMods,
 	}, killTimer, true
 }
 
@@ -193,11 +197,11 @@ func (w *wheelState) pinchTimeout() (ev platform.SurfaceEvent, killTimer, ok boo
 	}
 	w.pinching = false
 	return platform.SurfaceEvent{
-		Kind:  platform.PointerZoom,
-		X:     w.pinchX,
-		Y:     w.pinchY,
-		Scale: 1,
+		Kind:    platform.PointerZoom,
+		X:       w.pinchX,
+		Y:       w.pinchY,
+		Scale:   1,
 		Gesture: platform.GestureEnded,
-		Mods:  w.pinchMods,
+		Mods:    w.pinchMods,
 	}, true, true
 }
