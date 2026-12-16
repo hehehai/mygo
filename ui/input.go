@@ -13,6 +13,28 @@ import (
 // macOS is set on macOS, where Control-click is a right-click.
 const macOS = runtime.GOOS == "darwin"
 
+// needsLayout reports whether the tree or any open layer has pending
+// layout work (for example after an input handler triggered a Dynamic
+// rebuild) that must settle before hit-testing.
+func (e *engine) needsLayout() bool {
+	if e.root == 0 {
+		return false
+	}
+	root := e.n(e.root)
+	if layoutDirty(root) || len(e.tightDirty) > 0 || root.dirty&(dirtyWindow|dirtyWindow<<16) != 0 || (e.placeShown != nil && e.placeShown()) {
+		return true
+	}
+	for _, l := range e.layers {
+		if !l.ghost && l.open {
+			r := e.n(l.root)
+			if layoutDirty(r) || r.dirty&(dirtyWindow|dirtyWindow<<16) != 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
 // hasContextMenu reports whether id or an ancestor has a context menu
 // without encountering a disabled element first (matching contextMenu).
 func (e *engine) hasContextMenu(id nodeID) bool {
@@ -965,6 +987,15 @@ func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 				e.pressClicks[evButton] = pressClicks
 			}
 			e.pointerTo(ptrTarget, PointerPress, p, evButton, pressClicks)
+			if e.closing {
+				return
+			}
+			// OnPointer may update signals that synchronously rebuild a
+			// ui.Dynamic subtree (leaving new nodes at 0x0 until layout);
+			// settle layout before deepHit so the context menu is not lost.
+			if e.needsLayout() {
+				e.layout()
+			}
 		}
 		if e.contextMenu(e.deepHit(p), p, false) {
 			if e.pressed != 0 {
