@@ -56,3 +56,27 @@ func oldOver(c, base Color) Color {
 	o.A = base.A
 	return o
 }
+
+func TestSetLightDark(t *testing.T) {
+	a, b := Hex("#102030"), Hex("#405060")
+	c := NewLightDark(a, b)
+	if l, d, ok := c.Pair(); !ok || l != a || d != b {
+		t.Fatalf("NewLightDark = %v %v %v", l, d, ok)
+	}
+	if shared := LightDark(a, b); shared == c {
+		t.Fatal("LightDark returned NewLightDark's own pair")
+	}
+	x, y := Hex("#ffeedd"), Hex("#112233")
+	if !SetLightDark(c, x, y) {
+		t.Fatal("SetLightDark refused its own pair")
+	}
+	if l, d, _ := c.Alpha(0.5).Pair(); l != x || d != y {
+		t.Fatalf("after SetLightDark = %v %v", l, d)
+	}
+	if SetLightDark(LightDark(a, b), x, y) {
+		t.Fatal("SetLightDark changed a shared LightDark pair")
+	}
+	if SetLightDark(Hex("#000000"), x, y) {
+		t.Fatal("SetLightDark changed a plain color")
+	}
+}
