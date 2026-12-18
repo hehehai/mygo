@@ -195,7 +195,7 @@ func (c Color) Pair() (light, dark Color, ok bool) {
 	if i >= adaptive.n.Load() {
 		return Color{}, Color{}, false
 	}
-	p := &adaptive.pairs[i]
+	p := adaptive.pairs[i].Load()
 	return p[0], p[1], true
 }
 
@@ -275,18 +275,63 @@ func LightDark(light, dark Color) Color {
 	if i, ok := adaptive.index[pair]; ok {
 		return Color{token: i, A: 255, set: true}
 	}
-	n := adaptive.n.Load()
-	if n >= adaptiveMax {
+	c, ok := newPair(pair)
+	if !ok {
 		return light
 	}
-	adaptive.pairs[n] = pair
-	i := uint8(adaptiveBase + n)
 	if adaptive.index == nil {
 		adaptive.index = map[[2]Color]uint8{}
 	}
-	adaptive.index[pair] = i
+	adaptive.index[pair] = c.token
+	return c
+}
+
+// NewLightDark is LightDark for a color the program changes later with
+// SetLightDark, as the colors of an app's own themes: a pair of its own,
+// which no other LightDark returns, even of the same colors. Past the
+// pairs a program tells apart (LightDark) it returns light, which
+// SetLightDark leaves as it is.
+func NewLightDark(light, dark Color) Color {
+	adaptive.Lock()
+	defer adaptive.Unlock()
+	c, ok := newPair([2]Color{light, dark})
+	if !ok {
+		return light
+	}
+	adaptive.owned[c.token-adaptiveBase] = true
+	return c
+}
+
+// SetLightDark changes the colors c, a color NewLightDark made, shows as
+// to light and dark. What holds c shows them the next time it paints: a
+// window shows them all at once when it is given its theme again
+// (ui.Context.SetTheme), as an app switching themes does. It reports
+// whether c is such a color; others, LightDark's included, which other
+// code may share, it leaves as they are. Safe from any goroutine.
+func SetLightDark(c Color, light, dark Color) bool {
+	if c.token < adaptiveBase {
+		return false
+	}
+	i := uint32(c.token - adaptiveBase)
+	adaptive.Lock()
+	defer adaptive.Unlock()
+	if i >= adaptive.n.Load() || !adaptive.owned[i] {
+		return false
+	}
+	adaptive.pairs[i].Store(&[2]Color{light, dark})
+	return true
+}
+
+// newPair takes the next pair for pair, adaptive locked; ok is false past
+// adaptiveMax.
+func newPair(pair [2]Color) (Color, bool) {
+	n := adaptive.n.Load()
+	if n >= adaptiveMax {
+		return Color{}, false
+	}
+	adaptive.pairs[n].Store(&pair)
 	adaptive.n.Store(n + 1)
-	return Color{token: i, A: 255, set: true}
+	return Color{token: uint8(adaptiveBase + n), A: 255, set: true}, true
 }
 
 // The tokens of colors LightDark made start after Palette's.
@@ -295,11 +340,14 @@ const (
 	adaptiveMax  = 256 - adaptiveBase
 )
 
-// adaptive holds the pairs of LightDark: pairs[i] is token adaptiveBase+i,
-// written before n counts it, so that painting reads it without the lock.
+// adaptive holds the pairs of LightDark and NewLightDark: pairs[i] is
+// token adaptiveBase+i, written before n counts it, so that painting reads
+// it without the lock; SetLightDark swaps the pairs NewLightDark made
+// (owned) whole.
 var adaptive struct {
 	sync.Mutex
-	pairs [adaptiveMax][2]Color
+	pairs [adaptiveMax]atomic.Pointer[[2]Color]
+	owned [adaptiveMax]bool
 	index map[[2]Color]uint8
 	n     atomic.Uint32
 }
