@@ -628,6 +628,12 @@ func flush() {
 	}
 }
 
+// Idle reports whether a posted task ran outside any batch, computation
+// or flush, including work left pending by a panic.
+func Idle() bool {
+	return rt.batch == 0 && rt.computing == 0 && !rt.flushing && rt.count == 0 && len(rt.after) == 0
+}
+
 // Flushing reports whether a flush runs: what effects and bindings run
 // in it, which AfterFlush may then defer work to the end of.
 func Flushing() bool { return rt.flushing }

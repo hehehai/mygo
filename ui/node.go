@@ -446,6 +446,11 @@ func (e *engine) alloc(k kind) nodeID {
 	gen := e.nodes[id].gen + 1
 	e.nodes[id] = node{gen: gen, kind: k, dirty: dirtyLayout | dirtyPaint | dirtyText}
 	e.inks[id] = inkCache{}
+	if e.idle.fresh != nil {
+		if owner := reactive.CurrentOwner(); owner != nil {
+			e.idle.fresh[id] = owner
+		}
+	}
 	e.stats.Made++
 	return id
 }
@@ -608,6 +613,12 @@ func (e *engine) retire(id nodeID) {
 		e.groups.retired(e, id)
 	}
 	if x := e.ext[id]; x != nil {
+		// The group's private layer will not be reused by this node. A
+		// renderer can let it go once no frame draws it, before the GC
+		// notices the small Go object behind a large GPU texture.
+		if st := x.fading; st != nil && st.img != nil {
+			st.img.Transient = true
+		}
 		if x.owner != nil {
 			x.owner.Dispose()
 		}
@@ -655,22 +666,30 @@ func (e *engine) retire(id nodeID) {
 		e.barDrag = barDrag{}
 	}
 	e.retired = append(e.retired, id)
+	if len(e.retired)-e.idle.checked >= styleSweepAt {
+		e.postMaintenance()
+	}
 }
 
 // recycle frees the nodes retired.
 func (e *engine) recycle() {
-	if len(e.retired) == 0 {
+	e.recycleRetired(e.retired)
+	e.retired = e.retired[:0]
+}
+
+func (e *engine) recycleRetired(ids []nodeID) {
+	if len(ids) == 0 {
 		return
 	}
 	hasWidest := len(e.widest) > 0
 	hasClips := len(e.clips) > 0
 	hasAltH := len(e.altHeight) > 0
-	if need := len(e.free) + len(e.retired); need > cap(e.free) {
+	if need := len(e.free) + len(ids); need > cap(e.free) {
 		f := make([]nodeID, len(e.free), max(cap(e.free)*2, need))
 		copy(f, e.free)
 		e.free = f
 	}
-	for _, id := range e.retired {
+	for _, id := range ids {
 		// A new generation, and removed until made again: Elements of the
 		// node it was are no longer valid, though it is free.
 		old := &e.nodes[id]
@@ -693,7 +712,6 @@ func (e *engine) recycle() {
 		e.ext[id] = nil
 		e.free = append(e.free, id)
 	}
-	e.retired = e.retired[:0]
 }
 
 // mark notes that id must do bits again, and that its ancestors have a
@@ -1024,6 +1042,9 @@ func (e *engine) restyle(id nodeID) {
 		}
 	} else if x := e.ext[id]; x == nil || x.motion == nil || x.motion.drag == nil && (x.motion.live == nil || !x.motion.live.posed) {
 		n.flags &^= flagPosed
+	}
+	if a.Invisible != b.Invisible {
+		e.dirtyWebViews()
 	}
 	if b.Invisible && !a.Invisible && e.focused != 0 && e.within(e.focused, id) {
 		// Invisible, it takes the focus no more, as Hidden.

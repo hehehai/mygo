@@ -110,6 +110,7 @@ func (g *wheelGlide) eased(now time.Time) float32 {
 // frame's time.
 func (e *engine) glideWheels(now time.Time) {
 	kept := e.wheels[:0]
+	anyMoved := false
 	for _, g := range e.wheels {
 		if !e.alive(g.id, g.gen) {
 			continue
@@ -140,13 +141,16 @@ func (e *engine) glideWheels(now time.Time) {
 		}
 		g.lastX, g.lastY = e.wheelAt(g.id)
 		moved = moved || g.lastX != x0 || g.lastY != y0
+		if moved {
+			anyMoved = true
+		}
 		// It stops there, or at the end of the content.
 		if f < 1 && (moved || ddx == 0 && ddy == 0) {
 			kept = append(kept, g)
 		}
 	}
 	e.wheels = kept
-	if len(kept) > 0 {
+	if anyMoved {
 		e.rehover()
 	}
 }

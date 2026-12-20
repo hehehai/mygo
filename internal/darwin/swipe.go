@@ -34,8 +34,16 @@ type swipeTrack struct {
 
 // swipeFromScrolls reports whether the touchpad swipes between pages
 // with two fingers (System Settings, Trackpad, More Gestures).
+//
+// ActNow fork: disabled by default to match v0.10 behavior. AppKit does not
+// synthesize Back/Forward navigation from scrollWheel: on native views;
+// doing so unconditionally fires KeyBack/KeyForward during horizontal or
+// diagonal two-finger scrolls over vertical ScrollViews and custom OnScroll
+// views (such as vertical-paging viewers) whenever the scroll is not taken
+// sideways. Three-finger swipeWithEvent: and mouse side buttons continue to
+// emit PointerSwipe and KeyBack/KeyForward as before.
 var swipeFromScrolls = func() bool {
-	return sendBool(class("NSEvent"), "isSwipeTrackingFromScrollEventsEnabled")
+	return false
 }
 
 // swiping reports whether a touchpad's scroll of phase may be a swipe

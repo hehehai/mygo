@@ -330,6 +330,14 @@ func (e *engine) holeRadii(id nodeID, r Rect, scale float32) [4]float32 {
 	return radii
 }
 
+func (w *webViews) markDirty()    { w.dirty = true }
+func (w *webViews) isDirty() bool { return w.dirty }
+func (w *webViews) placeIfDirty() {
+	if w.dirty {
+		w.place()
+	}
+}
+
 // place tells the window where the frame shows its web views, in the
 // order they paint, unless it is where the last frame showed them. Only
 // frames that moved boxes make the placements again.
@@ -368,6 +376,7 @@ func (w *webViews) place() {
 	})
 	var list []platform.WebViewPlacement
 	var shown []*webElem
+	var shownInert []bool
 	for _, we := range elems {
 		if !e.alive(we.id, we.gen) || !e.shown(we.id) || !e.n(we.id).painted && !we.faded {
 			continue
@@ -393,10 +402,6 @@ func (w *webViews) place() {
 			sx, sy := sb.W/lb.W, sb.H/lb.H
 			posed = func(r Rect) Rect { return Rect{sb.X + (r.X-lb.X)*sx, sb.Y + (r.Y-lb.Y)*sy, r.W * sx, r.H * sy} }
 		}
-		covers := e.covers(we.id, clip)
-		for i, c := range covers {
-			covers[i] = rectF(posed(Rect{float32(c.X), float32(c.Y), float32(c.W), float32(c.H)}))
-		}
 		b, clip = posed(b), posed(clip)
 		// On whole pixels, as the hole is.
 		s := e.scale
@@ -404,8 +409,39 @@ func (w *webViews) place() {
 			return Rect{round(r.X*s) / s, round(r.Y*s) / s, round((r.X+r.W)*s)/s - round(r.X*s)/s, round((r.Y+r.H)*s)/s - round(r.Y*s)/s}
 		}
 		b, clip = px(b), px(clip)
+		if b.Empty() || clip.Empty() {
+			continue
+		}
 		if !isPosed {
 			lw, lh = b.W, b.H
+		}
+		inert := e.goingAway(we.id)
+		// Deduplicate placements for the same native platform.WebView:
+		// a live element always wins over an inertRoots/going-away one (e.g.
+		// a reused WebView across a Router transition), and otherwise the
+		// later-painted element wins.
+		dup := -1
+		for i, prev := range list {
+			if prev.WebView == n {
+				dup = i
+				break
+			}
+		}
+		if dup >= 0 {
+			if !shownInert[dup] && inert {
+				continue
+			}
+			list = slices.Delete(list, dup, dup+1)
+			shown = slices.Delete(shown, dup, dup+1)
+			shownInert = slices.Delete(shownInert, dup, dup+1)
+		}
+		var covers []platform.RectF
+		if inert {
+			// Block pointer input to an inert/going-away WebView across its
+			// entire visible clip while still allowing it to paint out.
+			covers = []platform.RectF{rectF(clip)}
+		} else {
+			covers = e.covers(we.id, clip)
 		}
 		// WebKit lays a page out in whole points: round layout width/height
 		// up to whole points and scale frame accordingly; clip stays the hole.
@@ -422,6 +458,7 @@ func (w *webViews) place() {
 		p.Covers = covers
 		list = append(list, p)
 		shown = append(shown, we)
+		shownInert = append(shownInert, inert)
 	}
 	w.shown = shown
 	e.windowWebViews(list)
@@ -438,16 +475,16 @@ func samePlacement(a, b platform.WebViewPlacement) bool {
 		a.Height == b.Height && a.Radii == b.Radii && a.Opacity == b.Opacity && slices.Equal(a.Covers, b.Covers)
 }
 
-// covers returns the boxes, within clip, of what paints over id and takes
-// the pointer: there the pointer is the surface's, not the page's. Those
-// inside a box already found add nothing.
+// covers returns the boxes, within clip (in window screen coordinates),
+// of what paints over id and takes the pointer: there the pointer is the
+// surface's, not the page's. Those inside a box already found add nothing.
 func (e *engine) covers(id nodeID, clip Rect) []platform.RectF {
 	var out []platform.RectF
 	e.over(id, clip, func(c nodeID, cc Rect) {
 		if !e.takesPointer(c) {
 			return
 		}
-		r := e.absRect(c).Intersect(cc).Intersect(clip)
+		r := e.shownBox(c).Intersect(cc).Intersect(clip)
 		if r.Empty() {
 			return
 		}
@@ -459,18 +496,18 @@ func (e *engine) covers(id nodeID, clip Rect) []platform.RectF {
 		}
 		out = append(out, f)
 	})
-	// The layers above take the pointer in their panels, and a modal one
-	// everywhere.
+	// The layers above take the pointer in their panels, and a modal or
+	// swallowing layer everywhere.
 	for i := e.rootIndex(e.topOf(id)); i < len(e.layers); i++ {
 		l := e.layers[i]
 		var r Rect
 		switch {
 		case l.flags&layerNoInput != 0:
 			continue
-		case l.flags&layerModal != 0:
+		case l.flags&(layerModal|layerSwallow) != 0:
 			r = clip
 		case l.panel != 0 && e.shown(l.panel):
-			r = e.absRect(l.panel).Intersect(clip)
+			r = e.shownBox(l.panel).Intersect(clip)
 		}
 		if !r.Empty() {
 			out = append(out, rectF(r))
@@ -497,6 +534,7 @@ func (w *webViews) press(ev platform.SurfaceEvent) bool {
 	e := w.e
 	p := evPoint(ev)
 	e.pointer, e.pointerIn = p, true
+	e.setMods(Modifiers(ev.Mods))
 	e.setHover(e.hit(p))
 	if e.pressOutside(p) {
 		return false
@@ -529,7 +567,7 @@ func (w *webViews) key(ev platform.SurfaceEvent) bool {
 	}
 	e := w.e
 	e.setFocus(we.id, false)
-	return e.key(KeyEvent{Key: Key(ev.Key), Code: KeyCode(ev.Code), Mods: Modifiers(ev.Mods), Repeat: ev.Repeat})
+	return e.key(KeyEvent{Key: Key(ev.Key), Code: KeyCode(ev.Code), Physical: Key(ev.PhysicalKey), Mods: Modifiers(ev.Mods), Repeat: ev.Repeat})
 }
 
 // tabOut moves the focus on from the element showing the web view whose

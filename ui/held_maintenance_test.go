@@ -104,15 +104,18 @@ func TestHeldMaintenanceDefers(t *testing.T) {
 	e.handling++
 	run()
 	e.handling--
+	e.painting = true
+	run()
+	e.painting = false
+	e.styles.evalTaken++
+	run()
+	e.styles.evalTaken--
 	e.inFrame = true
 	e.wake()
 	e.inFrame = false
 	if len(posts) != 0 {
 		t.Fatal("posted during frame")
 	}
-	o.s.occluded = false
-	run()
-	o.s.occluded = true
 	e.wake()
 	if len(posts) != 1 {
 		t.Fatal("missing cleanup")

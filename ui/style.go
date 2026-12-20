@@ -420,6 +420,7 @@ func (n *node) states() uint16 { return uint16(n.state) | uint16(n.grp&groupStat
 // Styles equal by == but not by their bytes (+0 and -0) take two ids,
 // which make an element do nothing again (styleDiff).
 type styleTable struct {
+	window *engine // nil for a stand-alone table
 	// serial tells this table from all others, for the ids bundles keep
 	// (bundleID): the low 32 bits of a count.
 	serial uint64
@@ -718,8 +719,17 @@ func (t *styleTable) commit(slot, same uint32) uint32 {
 	}
 	t.updateMeta(slot)
 	t.same[slot], t.pinned[slot], t.hashed[slot] = same, false, hashYoung
-	t.grown++
+	t.noteGrowth()
 	return slot | uint32(t.gens[slot])<<styleSlotBits
+}
+
+// noteGrowth counts a new style entry and asks the owning engine for an
+// idle maintenance turn once the sweep threshold is crossed.
+func (t *styleTable) noteGrowth() {
+	t.grown++
+	if t.due() && t.window != nil {
+		t.window.postMaintenance()
+	}
 }
 
 // fresh returns an id holding *s without looking for an equal style, for
@@ -789,7 +799,7 @@ func (t *styleTable) addOwn(s *cstyle) uint32 {
 		t.logical = true
 	}
 	t.same[slot], t.pinned[slot], t.hashed[slot] = 0, false, hashOwn
-	t.grown++
+	t.noteGrowth()
 	return slot | uint32(t.gens[slot])<<styleSlotBits
 }
 
@@ -1215,7 +1225,7 @@ func (t *styleTable) resolve(id uint32, states uint16, rtl bool) uint32 {
 	}
 	r := t.intern(m)
 	t.resolved[key] = r
-	t.grown++
+	t.noteGrowth()
 	return r
 }
 

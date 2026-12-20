@@ -29,11 +29,11 @@ type engine struct {
 	inks []inkCache
 	// paints counts the frames painted, by which masks made lately are
 	// kept (mask.go).
-	paints            uint64
-	free              []nodeID
-	retired           []nodeID
-	maintenancePosted bool
-	styles            styleTable
+	paints  uint64
+	free    []nodeID
+	retired []nodeID
+	styles  styleTable
+	idle    idleMaintenance
 	// replacing is the group of a Dynamic making its elements anew, in
 	// building, a group aside: the elements it holds besides building
 	// leave once the run went through, which an element made meanwhile
@@ -281,6 +281,11 @@ type engine struct {
 	// wheel is the scroll event being handled, as the platform told it,
 	// for OnScroll.
 	wheel ScrollEvent
+	// zoomer locks the target element of an active phased touchpad pinch
+	// (pinch.go) so shrinking or moving out from under the pointer still
+	// receives GestureChanged and GestureEnded.
+	zoomer    nodeID
+	zoomerGen uint32
 	// keyUps are the OnKeyUp handlers, by element, and onChange the
 	// OnChange ones.
 	keyUps    map[nodeID]func(KeyEvent) bool
@@ -735,6 +740,7 @@ func newEngine(h host) *engine {
 		// (AppleKeyboardUIMode & 2 != 0 on macOS, true on Windows/Linux).
 		prefs: Preferences{TextScale: 1, FullKeyboardAccess: true},
 	}
+	e.styles.window = e
 	e.lit = e.theme
 	// Id 0 is no node; start with room for a small tree so alloc does not
 	// immediately reallocate on root.
@@ -841,10 +847,10 @@ func (e *engine) wake() {
 	}
 	if e.asked {
 		// The host may have withheld this frame. Subsequent updates still
-		// run on the UI thread even if no more frame requests are made.
-		if !e.inFrame && !e.maintenancePosted && e.maintenanceDue() {
-			e.maintenancePosted = true
-			e.host.post(e.maintainHeld)
+		// run on the UI thread even if no more frame requests are made,
+		// and reused ping-pong style slots do not go through commit.
+		if !e.inFrame && e.maintenanceDue() {
+			e.postMaintenance()
 		}
 		return
 	}
@@ -903,6 +909,9 @@ func (e *engine) needsFrame() bool {
 	if e.access && e.accessDirty {
 		return true
 	}
+	if w, ok := e.web.(webPlacer); ok && w.isDirty() {
+		return true
+	}
 	if e.loops != nil && e.loops.running() {
 		return true
 	}
@@ -935,6 +944,8 @@ func (e *engine) frame(now time.Time) {
 		return
 	}
 	defer e.ctx.enter()()
+	e.idle.fresh = nil
+	e.idle.checked = 0
 	e.fstats.begin(e)
 	e.now = now
 	if e.styles.due() {
@@ -993,6 +1004,9 @@ func (e *engine) frame(now time.Time) {
 			e.tellAccess()
 		}
 		e.updateTextInput()
+		if w, ok := e.web.(webPlacer); ok {
+			w.placeIfDirty()
+		}
 		// DisableAnimations lasts until the next frame, this one.
 		e.instant = false
 		e.themeFades = e.themeFades[:0]

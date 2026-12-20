@@ -2226,6 +2226,9 @@ func (w *window) layoutTrafficLights() {
 // Navigation.
 
 func (w *window) LoadURL(url string) {
+	if w.host != nil {
+		w.scroll.ResetGlide()
+	}
 	w.programmatic = true
 	withPool(func() {
 		req := send(class("NSURLRequest"), "requestWithURL:", uintptr(nsURL(url)))
@@ -2234,6 +2237,9 @@ func (w *window) LoadURL(url string) {
 }
 
 func (w *window) LoadHTML(html, baseURL string) {
+	if w.host != nil {
+		w.scroll.ResetGlide()
+	}
 	w.programmatic = true
 	withPool(func() {
 		var base id
@@ -2245,6 +2251,9 @@ func (w *window) LoadHTML(html, baseURL string) {
 }
 
 func (w *window) LoadFile(path, readAccessDir string) {
+	if w.host != nil {
+		w.scroll.ResetGlide()
+	}
 	w.programmatic = true
 	withPool(func() {
 		send(w.web, "loadFileURL:allowingReadAccessToURL:", uintptr(fileURL(path)), uintptr(fileURL(readAccessDir)))

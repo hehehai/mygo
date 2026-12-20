@@ -140,6 +140,7 @@ func (v *routeView) peekStart(prev *routeEntry) {
 	// The page beneath takes neither the pointer nor the focus until it
 	// shows.
 	e.inertRoots = append(e.inertRoots, under.frame.id)
+	e.dirtyWebViews()
 	p := &pagePeek{v: v, under: under, shown: shown}
 	v.peek, v.peekX, v.unpeek = p, 0, p.end
 	v.peekAt(0)
@@ -219,6 +220,7 @@ func (p *pagePeek) end(reset bool) {
 		v.peek, v.peekX, v.unpeek = nil, 0, nil
 	}
 	e.inertRoots = slices.DeleteFunc(e.inertRoots, func(id nodeID) bool { return id == p.under.frame.id })
+	e.dirtyWebViews()
 	if !reset {
 		return
 	}

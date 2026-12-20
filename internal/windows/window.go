@@ -176,15 +176,13 @@ type window struct {
 	menusHaveKeyboard      bool    // a menu loop keeps the keyboard from the page (takeKeyboardForMenus, or a page that came during it)
 	menuKey                menuKey // the letter that opened popupMenuBar
 
-	programmatic bool
+	nav          webViewNavState
 	loading      bool
 	zoom         float64
-	userZoom     float64   // on ARM64, the controller's zoom, which the user's Ctrl+wheel sets, under the CSS one (abi_arm64.go); 0 for 1
-	muted        bool      // SetAudioMuted, which setUp applies to a web view made later
-	mutePut      time.Time // when the IsMuted put in flight was made, zero for none
+	scriptZoom   scriptZoomState // on ARM64, tracks controller zoom and CSS compensation across navigations (abi_arm64.go)
+	muted        bool            // SetAudioMuted, which setUp applies to a web view made later
+	mutePut      time.Time       // when the IsMuted put in flight was made, zero for none
 	devTools     bool
-	htmlFor      map[string]string // LoadHTML documents by the URL they load at
-	htmlNext     bool              // LoadHTML started the next navigation
 	calls        map[int]func(string, error)
 	nextCall     int
 
@@ -211,7 +209,7 @@ func (b *Backend) NewWindow(o *platform.WindowOptions, h platform.WindowHandler)
 		movable: o.Movable, closable: o.Closable, frameless: o.Frameless,
 		opacity: 1, zoom: 1, shadow: o.HasShadow, autoHideMenu: o.AutoHideMenu,
 		minW: o.MinSize.Width, minH: o.MinSize.Height, maxW: o.MaxSize.Width, maxH: o.MaxSize.Height,
-		htmlFor: map[string]string{}, calls: map[int]func(string, error){},
+		calls: map[int]func(string, error){},
 	}
 	w.hiddenTitleBar = !o.Frameless && (o.TitleBarStyle == "hidden" || o.TitleBarStyle == "hiddenInset")
 	// A page or native UI with a material behind it needs a window without

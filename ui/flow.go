@@ -238,6 +238,10 @@ func (d *dynamic) run(fn func()) {
 	g := id
 	if d.shown != nil {
 		g = e.alloc(kindGroup)
+		if e.idle.fresh != nil {
+			// Private scaffolding never given to a binding or to the app.
+			e.idle.fresh[g] = nil
+		}
 		e.stats.Made-- // scaffolding, not an element
 		e.insert(id, g, 0)
 	}

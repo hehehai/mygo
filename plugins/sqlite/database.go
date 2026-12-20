@@ -174,8 +174,24 @@ func (d *DB) ReadOnly() bool { return d.readOnly }
 // is always rolled back, including on error or panic. As with Query, pass
 // only trusted SQL (a read-only database does not prevent session pragmas).
 func (d *DB) ReadSnapshot(ctx context.Context, first Statement, next func(Rows) (*Statement, error)) error {
+	if next == nil {
+		return d.snapshot(ctx, first, nil)
+	}
+	return d.snapshot(ctx, first, func(s Statement) (*Statement, error) {
+		_, rows, err := d.run(s.SQL, s.Args, true)
+		if err != nil {
+			return nil, err
+		}
+		if err := d.canceled(ctx); err != nil {
+			return nil, err
+		}
+		return next(rows)
+	})
+}
+
+func (d *DB) snapshot(ctx context.Context, first Statement, run func(Statement) (*Statement, error)) error {
 	return d.operation(ctx, func(detach func()) (err error) {
-		if !d.readOnly || next == nil {
+		if !d.readOnly || run == nil {
 			return errors.New("sqlite: ReadSnapshot requires a read-only connection and callback")
 		}
 		if err = d.control("BEGIN DEFERRED"); err != nil {
@@ -195,31 +211,16 @@ func (d *DB) ReadSnapshot(ctx context.Context, first Statement, next func(Rows) 
 				}
 			}
 		}()
-		for s := &first; ; {
-			if err = ctx.Err(); err != nil {
+		for s := &first; s != nil; {
+			if err = d.canceled(ctx); err != nil {
 				return err
 			}
-			if d.life.Err() != nil {
-				return ErrClosed
-			}
-			if s == nil {
-				return nil
-			}
-			_, rows, err := d.run(s.SQL, s.Args, true)
-			if err != nil {
-				return err
-			}
-			if err = ctx.Err(); err != nil {
-				return err
-			}
-			if d.life.Err() != nil {
-				return ErrClosed
-			}
-			s, err = next(rows)
+			s, err = run(*s)
 			if err != nil {
 				return err
 			}
 		}
+		return d.canceled(ctx)
 	})
 }
 
@@ -364,17 +365,25 @@ func checkSQL(sql string) error {
 	return nil
 }
 
-func (d *DB) run(sql string, args []any, query bool) (Result, Rows, error) {
+func arguments(sql string, args []any) ([]sqlitecore.Value, error) {
 	if err := checkSQL(sql); err != nil {
-		return Result{}, Rows{}, err
+		return nil, err
 	}
 	values := make([]sqlitecore.Value, len(args))
 	for i, arg := range args {
 		v, err := value(arg)
 		if err != nil {
-			return Result{}, Rows{}, fmt.Errorf("sqlite: parameter %d: %w", i+1, err)
+			return nil, fmt.Errorf("sqlite: parameter %d: %w", i+1, err)
 		}
 		values[i] = v
+	}
+	return values, nil
+}
+
+func (d *DB) run(sql string, args []any, query bool) (Result, Rows, error) {
+	values, err := arguments(sql, args)
+	if err != nil {
+		return Result{}, Rows{}, err
 	}
 	out, err := d.conn.Run(sql, values, query)
 	if err != nil {

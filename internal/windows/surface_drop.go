@@ -35,10 +35,6 @@ const (
 	cfHDrop          = 15
 	dvaspectContent  = 1
 	tymedHGlobal     = 1
-	dropEffectNone   = 0
-	dropEffectCopy   = 1
-	dropEffectMove   = 2
-	dropEffectLink   = 4
 	dataGetData      = 3 // IDataObject::GetData
 	dataQueryGetData = 5 // IDataObject::QueryGetData
 )
@@ -201,6 +197,9 @@ func (t *dropTarget) overPage(keys, pt, effect uintptr) bool {
 	if v == nil {
 		return false
 	}
+	if src := t.matchingDragSource(t.drag); src != nil {
+		src.clearHover()
+	}
 	t.page = v
 	comCall(v.comp3, comp3DragEnter, t.data, keys, v.pagePoint(pt), effect)
 	return true
@@ -233,6 +232,29 @@ func (t *dropTarget) leavePage() bool {
 	return true
 }
 
+// matchingDragSource returns this process's active oleDragSource when d
+// belongs to it, allowing in-process targets to negotiate LocalOperations
+// while DoDragDrop exposes only external Operations to other applications.
+func (t *dropTarget) matchingDragSource(d *platform.DataDragEvent) *oleDragSource {
+	src := t.s.dragSource
+	if src == nil {
+		src = activeDragSource
+	}
+	if src == nil {
+		return nil
+	}
+	if src.session != "" {
+		if d != nil && d.Session == src.session {
+			return src
+		}
+		return nil
+	}
+	if t.data != 0 && t.data == src.data {
+		return src
+	}
+	return nil
+}
+
 // over answers whether the content takes the files dragged to a point of
 // the screen, by the effect it lets the drop have.
 func (t *dropTarget) over(keys, pt, effect uintptr) {
@@ -243,7 +265,13 @@ func (t *dropTarget) over(keys, pt, effect uintptr) {
 		return
 	}
 	d := t.drag
-	d.Offer.Operations = transfer.Operation(allowed) & (transfer.Copy | transfer.Move)
+	src := t.matchingDragSource(d)
+	if src != nil {
+		src.clearHover()
+		d.Offer.Operations = src.localOps
+	} else {
+		d.Offer.Operations = transfer.Operation(allowed) & (transfer.Copy | transfer.Move)
+	}
 	d.Offer.Suggested = transfer.None
 	if keys&8 != 0 {
 		d.Offer.Suggested = transfer.Copy
@@ -251,7 +279,12 @@ func (t *dropTarget) over(keys, pt, effect uintptr) {
 		d.Offer.Suggested = transfer.Move
 	}
 	if x, y := t.s.screenDIP(pt); t.s.send(platform.SurfaceEvent{Kind: platform.DataDragOver, X: x, Y: y, Drag: d}) {
-		*(*uint32)(native(effect)) = uint32(d.Operation)
+		if src != nil {
+			src.setHover(d.Operation)
+			*(*uint32)(native(effect)) = clampOLEEffect(d.Operation, allowed)
+		} else {
+			*(*uint32)(native(effect)) = uint32(d.Operation)
+		}
 	} else if d.HasFiles && allowed&dropEffectLink != 0 && allowed&(dropEffectCopy|dropEffectMove) == 0 && t.s.fileDragOver(x, y) {
 		// Preserve the pre-existing file-only link fallback. Serialized
 		// destinations and new sources continue to negotiate copy/move.
@@ -267,6 +300,9 @@ func (t *dropTarget) enter(data uintptr, allowed uint32, keys uintptr) {
 	t.drag, t.formats = oleOffer(data, allowed, keys)
 }
 func (t *dropTarget) leave() {
+	if src := t.matchingDragSource(t.drag); src != nil {
+		src.clearHover()
+	}
 	data := t.data
 	t.data, t.drag, t.formats = 0, nil, nil
 	release(data)
@@ -292,6 +328,10 @@ func (t *dropTarget) drop(data, pt, effect uintptr) {
 		return
 	}
 	*(*uint32)(native(effect)) = 0
+	src := t.matchingDragSource(d)
+	if src != nil {
+		src.clearHover()
+	}
 	var nativeFiles []string
 	if len(d.Data.Formats()) == 0 {
 		var reps []transfer.Representation
@@ -349,7 +389,13 @@ func (t *dropTarget) drop(data, pt, effect uintptr) {
 	}
 	x, y := t.s.screenDIP(pt)
 	if t.s.send(platform.SurfaceEvent{Kind: platform.DataDrop, X: x, Y: y, Drag: d, Files: nativeFiles}) {
-		*(*uint32)(native(effect)) = uint32(d.Operation)
+		if src != nil {
+			*(*uint32)(native(effect)) = src.recordDrop(d.Operation)
+		} else {
+			*(*uint32)(native(effect)) = uint32(d.Operation)
+		}
+	} else if src != nil {
+		src.recordDrop(transfer.None)
 	}
 }
 

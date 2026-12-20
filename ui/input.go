@@ -13,6 +13,42 @@ import (
 // macOS is set on macOS, where Control-click is a right-click.
 const macOS = runtime.GOOS == "darwin"
 
+// needsLayout reports whether the tree or any open layer has pending
+// layout work (for example after an input handler triggered a Dynamic
+// rebuild) that must settle before hit-testing.
+func (e *engine) needsLayout() bool {
+	if e.root == 0 {
+		return false
+	}
+	root := e.n(e.root)
+	if layoutDirty(root) || len(e.tightDirty) > 0 || root.dirty&(dirtyWindow|dirtyWindow<<16) != 0 || (e.placeShown != nil && e.placeShown()) {
+		return true
+	}
+	for _, l := range e.layers {
+		if !l.ghost && l.open {
+			r := e.n(l.root)
+			if layoutDirty(r) || r.dirty&(dirtyWindow|dirtyWindow<<16) != 0 {
+				return true
+			}
+		}
+	}
+	return false
+}
+
+// hasContextMenu reports whether id or an ancestor has a context menu
+// without encountering a disabled element first (matching contextMenu).
+func (e *engine) hasContextMenu(id nodeID) bool {
+	for at := id; at != 0; at = e.n(at).parent {
+		if e.n(at).flags&flagDisabled != 0 {
+			return false
+		}
+		if x := e.ext[at]; x != nil && x.onMenu != nil {
+			return true
+		}
+	}
+	return false
+}
+
 // contextMenu opens the context menu of id or the innermost element
 // around it with one at p, for the keyboard when keys is set, and reports
 // whether there was one.
@@ -189,13 +225,13 @@ func (e *engine) byPosition(ev *platform.SurfaceEvent) {
 	k := Key(ev.PhysicalKey)
 	i := slices.Index(e.byPos, k)
 	switch ev.Kind {
-	case platform.KeyPressed:
+	case platform.KeyPressed, platform.WebViewKey:
 		if platform.KeyByPosition(ev.Key, ev.PhysicalKey, ev.Mods) {
 			ev.Key = ev.PhysicalKey
-			if i < 0 {
+			if ev.Kind == platform.KeyPressed && i < 0 {
 				e.byPos = append(e.byPos, k)
 			}
-		} else if i >= 0 && !ev.Repeat {
+		} else if ev.Kind == platform.KeyPressed && i >= 0 && !ev.Repeat {
 			// Pressed again without the modifier: its release ends that.
 			e.byPos = slices.Delete(e.byPos, i, i+1)
 		}
@@ -376,7 +412,7 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 		}
 		defer e.insp.handled()
 	}
-	if ev.Kind == platform.KeyPressed || ev.Kind == platform.KeyReleased || ev.Kind == platform.SurfaceBlur {
+	if ev.Kind == platform.KeyPressed || ev.Kind == platform.KeyReleased || ev.Kind == platform.WebViewKey || ev.Kind == platform.SurfaceBlur {
 		e.byPosition(&ev)
 	}
 	for _, w := range e.watchers {
@@ -433,6 +469,9 @@ func (e *engine) event(ev platform.SurfaceEvent) bool {
 		e.endPress()
 	case platform.PointerScroll:
 		e.setMods(Modifiers(ev.Mods))
+		if e.tips != nil && !ev.Momentum {
+			e.tips.scrolled()
+		}
 		e.wheel = ScrollEvent{X: float32(ev.X), Y: float32(ev.Y), DX: float32(ev.DX), DY: float32(ev.DY),
 			Precise: ev.Precise, Momentum: ev.Momentum, Phase: GesturePhase(ev.Phase), Mods: Modifiers(ev.Mods)}
 		took, sideways := e.scroll(Point{float32(ev.X), float32(ev.Y)}, float32(ev.DX), float32(ev.DY), ev.Precise)
@@ -911,27 +950,86 @@ func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 		e.gesture.press(p, button)
 	}
 	id := e.hit(p)
-	// The secondary button, or Control with the primary one on macOS,
-	// opens the innermost context menu.
-	if button == 1 || button == 0 && mods&Ctrl != 0 && macOS {
-		if e.contextMenu(e.deepHit(p), p, false) {
-			return
-		}
-	}
 	// The innermost that takes presses, or the focus, unless it or what
-	// holds it is disabled.
-	var target nodeID
+	// holds it is disabled; ptrTarget is the innermost non-disabled element
+	// with OnPointer for secondary-press pre-notification before contextMenu.
+	var target, ptrTarget nodeID
 	e.chain(id, func(a nodeID) bool {
 		n := e.n(a)
 		if n.flags&flagDisabled != 0 {
-			target = 0
+			target, ptrTarget = 0, 0
 			return true
 		}
 		if target == 0 && n.flags&(flagClickable|flagFocusable|flagTextInput|flagDragWindow) != 0 {
 			target = a
 		}
+		if ptrTarget == 0 {
+			if x := e.ext[a]; x != nil && x.onPointer != nil {
+				ptrTarget = a
+			}
+		}
 		return false
 	})
+	// The secondary button, or Control with the primary one on macOS,
+	// notifies OnPointer(PointerPress) before opening the innermost context
+	// menu so canvases, tables, and players can pre-select or record the
+	// click before the menu builds, then drops press capture if a menu opens.
+	if secondary := button == 1 || button == 0 && mods&Ctrl != 0 && macOS; secondary {
+		if menuHit := e.deepHit(p); e.hasContextMenu(menuHit) {
+			evButton := 1
+			if ptrTarget != 0 {
+				pressClicks := clicks
+				if pressClicks <= 1 || ptrTarget != last && last != 0 {
+					e.countBase = max(pressClicks-1, 0)
+				}
+				pressClicks = max(pressClicks-e.countBase, 0)
+				e.countAt = ptrTarget
+				if evButton < len(e.pressClicks) {
+					e.pressClicks[evButton] = pressClicks
+				}
+				menuGen := e.n(menuHit).gen
+				wasDirty := e.needsLayout()
+				e.pointerTo(ptrTarget, PointerPress, p, evButton, pressClicks)
+				if e.closing {
+					return
+				}
+				// OnPointer may update signals that synchronously rebuild a
+				// ui.Dynamic subtree (leaving new nodes at 0x0 until layout);
+				// settle layout before deepHit so the context menu is not lost,
+				// but do not preempt a pending layout that predated the click
+				// (e.g. list rows inserted before the next frame) when the
+				// clicked target is still alive.
+				if (!wasDirty || !e.alive(menuHit, menuGen)) && e.needsLayout() {
+					e.layout()
+				}
+			}
+			if e.contextMenu(e.deepHit(p), p, false) {
+				if e.pressed != 0 {
+					e.setState(e.pressed, statePressed, false)
+					e.pressed = 0
+				}
+				e.pressTaken = false
+				if e.pressChain != nil {
+					e.pressBuf = e.pressChain[:0]
+					e.pressChain = nil
+				}
+				return
+			}
+			if target == 0 {
+				return
+			}
+			e.pressed, e.pressButton, e.pressMods = target, button, mods
+			e.pressTaken = false
+			if e.pressChain != nil {
+				e.pressBuf = e.pressChain[:0]
+			}
+			e.pressChain = nil
+			if button == 0 {
+				e.setState(target, statePressed, true)
+			}
+			return
+		}
+	}
 	// A handle that moves the window (DragWindow) and takes nothing else
 	// moves it, or does what a double click on a title bar does.
 	if target != 0 && button == 0 && e.dragWin != nil && e.n(target).flags&(flagClickable|flagFocusable|flagTextInput|flagDragWindow) == flagDragWindow {
@@ -1625,6 +1723,9 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) (took, sideways b
 				fn := x.onScroll
 				e.handle(func() { took = fn(hdx, hdy) })
 				if took {
+					if precise {
+						e.stopWheel(id)
+					}
 					if x.snap != nil && precise {
 						e.snap.scrolled(id)
 					}
@@ -1658,6 +1759,9 @@ func (e *engine) scroll(p Point, dx, dy float32, precise bool) (took, sideways b
 				// touchpad's small moves already follow the fingers.
 				e.wheelScroll(id, dx, dy)
 				return true, dx != 0
+			}
+			if precise {
+				e.stopWheel(id)
 			}
 			ox := x.scrollX
 			e.scrollBy(id, dx, dy)

@@ -542,3 +542,112 @@ func TestPointerWatchFastMoveThenClickDoesNotMisfireDrag(t *testing.T) {
 		t.Fatalf("fast move+click reports = %+v, want %+v", got, want)
 	}
 }
+
+func TestPointerWatchWindowMoveSizeDoesNotTriggerDrag(t *testing.T) {
+	// Dragging another window's title bar to the top edge for Windows 11 Snap
+	// Layout sets GUI_INMOVESIZE on the foreground thread. Even when starting
+	// from idle rest, moving across the drag threshold must keep Dragging false.
+	env := newTestPointerEnv(platform.Point{X: 600, Y: 300}, nil)
+	var got []pointerReport
+	stop := env.core.watch(func(p platform.Point, dragging bool) {
+		got = append(got, pointerReport{p: p, dragging: dragging})
+	})
+	defer stop()
+
+	// Enter idle slow-poll cadence first.
+	for i := 0; i < pointerPollRest; i++ {
+		env.core.tick()
+	}
+
+	// Grab title bar and drag toward top edge while GUI_INMOVESIZE is active.
+	env.sample.primaryDown = true
+	env.sample.inMoveSize = true
+	env.sample.phys = platform.Point{X: 600, Y: 4}
+	env.core.tick()
+
+	// Even if GUI_INMOVESIZE clears a moment before the primary button finishes
+	// releasing (e.g., Snap Layout transition or Escape), drag stays suppressed
+	// until button release.
+	env.sample.inMoveSize = false
+	env.sample.phys = platform.Point{X: 620, Y: 4}
+	env.core.tick()
+
+	// Release primary button.
+	env.sample.primaryDown = false
+	env.core.tick()
+
+	// A subsequent real OLE file drag (GUI_INMOVESIZE == false) must still
+	// trigger Dragging: true normally.
+	env.sample.primaryDown = true
+	env.sample.inMoveSize = false
+	env.core.tick()
+	env.sample.phys = platform.Point{X: 620, Y: 20}
+	env.core.tick()
+	env.sample.primaryDown = false
+	env.core.tick()
+
+	want := []pointerReport{
+		{p: platform.Point{X: 600, Y: 4}, dragging: false},
+		{p: platform.Point{X: 620, Y: 4}, dragging: false},
+		{p: platform.Point{X: 620, Y: 20}, dragging: true},
+		{p: platform.Point{X: 620, Y: 20}, dragging: false},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("window move/size reports = %+v, want %+v", got, want)
+	}
+}
+
+func TestPointerWatchLateMoveSizeCancelsActiveDrag(t *testing.T) {
+	// If drag briefly becomes true before Windows enters its move/size loop,
+	// observing GUI_INMOVESIZE must immediately clear Dragging even if the
+	// cursor does not move on that tick.
+	env := newTestPointerEnv(platform.Point{X: 500, Y: 200}, nil)
+	var got []pointerReport
+	stop := env.core.watch(func(p platform.Point, dragging bool) {
+		got = append(got, pointerReport{p: p, dragging: dragging})
+	})
+	defer stop()
+
+	env.sample.primaryDown = true
+	env.core.tick()
+	env.sample.phys = platform.Point{X: 500, Y: 190}
+	env.core.tick()
+
+	// Foreground thread enters move/size loop without cursor movement.
+	env.sample.inMoveSize = true
+	env.core.tick()
+
+	// Moving further to the top edge stays non-dragging.
+	env.sample.phys = platform.Point{X: 500, Y: 2}
+	env.core.tick()
+
+	// Release primary button.
+	env.sample.primaryDown = false
+	env.sample.inMoveSize = false
+	env.core.tick()
+
+	want := []pointerReport{
+		{p: platform.Point{X: 500, Y: 190}, dragging: true},
+		{p: platform.Point{X: 500, Y: 190}, dragging: false},
+		{p: platform.Point{X: 500, Y: 2}, dragging: false},
+	}
+	if !reflect.DeepEqual(got, want) {
+		t.Fatalf("late move/size reports = %+v, want %+v", got, want)
+	}
+}
+
+func TestPointerWatchRefreshDuringMoveSize(t *testing.T) {
+	env := newTestPointerEnv(platform.Point{X: 500, Y: 10}, nil)
+	stop := env.core.watch(func(platform.Point, bool) {})
+	defer stop()
+
+	env.core.dragging = true
+	env.buttons = 1
+	env.sample.primaryDown = true
+	env.sample.inMoveSize = true
+
+	n := env.core.refresh()
+	if !n.Unstuck || n.Dragging || env.core.dragging {
+		t.Fatalf("refresh during move/size = %+v, dragging=%v", n, env.core.dragging)
+	}
+}

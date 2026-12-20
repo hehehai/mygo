@@ -820,10 +820,24 @@ func physicalCtrlDown() bool {
 	return false
 }
 
+// physicalShiftDown reports whether a physical keyboard Shift key is held.
+func physicalShiftDown() bool {
+	for _, vk := range [...]uintptr{vkShift, 0xA0, 0xA1} {
+		if r, _, _ := procGetAsyncKeyState.Call(vk); r&0x8000 != 0 {
+			return true
+		}
+	}
+	return false
+}
+
 // isPinchWheel reports whether a wheel message should be treated as a
 // touchpad pinch rather than scrolling (without mutating wheel state).
 func (s *surface) isPinchWheel(m uint32, wp uintptr) bool {
-	return s.wheel.isPinch(m == wmMouseHWheel, int16(hiword(wp)), loword(wp), physicalCtrlDown())
+	wParamLow := loword(wp)
+	if physicalShiftDown() {
+		wParamLow |= wheelMkShift
+	}
+	return s.wheel.isPinch(m == wmMouseHWheel, int16(hiword(wp)), wParamLow, physicalCtrlDown())
 }
 
 // endPinch ends any active synthetic touchpad pinch cleanly and kills its
@@ -1068,7 +1082,11 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 	case wmMouseWheel, wmMouseHWheel:
 		pt := point{int32(int16(loword(lp))), int32(int16(hiword(lp)))}
 		procScreenToClient.Call(hwnd, uintptr(unsafe.Pointer(&pt)))
-		res := s.wheel.handleWheel(time.Now(), m == wmMouseHWheel, int16(hiword(wp)), loword(wp), physicalCtrlDown(), s.toDIP(pt.X), s.toDIP(pt.Y), wheelLines(), mods())
+		wParamLow := loword(wp)
+		if physicalShiftDown() {
+			wParamLow |= wheelMkShift
+		}
+		res := s.wheel.handleWheel(time.Now(), m == wmMouseHWheel, int16(hiword(wp)), wParamLow, physicalCtrlDown(), wheelFromTouchpad(), s.toDIP(pt.X), s.toDIP(pt.Y), wheelLines(), mods())
 		switch res.timer {
 		case wheelTimerReset:
 			procSetTimer.Call(hwnd, timerPinchEnd, uintptr(pinchEndTimeout/time.Millisecond), 0)

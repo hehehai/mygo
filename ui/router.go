@@ -879,6 +879,7 @@ func (v *routeView) transition(old, pg *routePage, from, to string, swiped float
 	}
 	v.moving = [2]*routePage{old, pg}
 	e.inertRoots = append(e.inertRoots, old.frame.id)
+	e.dirtyWebViews()
 	d := anim.Duration
 	if d <= 0 {
 		d = anim.Spring.SettleTime()
@@ -919,6 +920,7 @@ func (v *routeView) done() {
 		}
 		if i == 0 {
 			e.inertRoots = slices.DeleteFunc(e.inertRoots, func(id nodeID) bool { return id == pg.frame.id })
+			e.dirtyWebViews()
 		}
 		if !pg.frame.Valid() {
 			continue
@@ -1020,6 +1022,7 @@ func (v *routeView) drop(pg *routePage) {
 		e := v.c.e
 		// Inert while it went, its id is another's once it is gone.
 		e.inertRoots = slices.DeleteFunc(e.inertRoots, func(id nodeID) bool { return id == pg.frame.id })
+		e.dirtyWebViews()
 		e.remove(pg.frame.id)
 	}
 	delete(v.pages, pg.id)

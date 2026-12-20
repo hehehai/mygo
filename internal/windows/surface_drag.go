@@ -28,6 +28,11 @@ const (
 	dragDropDrop       = 0x40100
 	dragDropCancel     = 0x40101
 	dragDefaultCursors = 0x40102
+
+	// winPreferredDropEffectFormat is CFSTR_PREFERREDDROPEFFECT, which tells
+	// Windows Explorer the source's preferred default drop effect (e.g. copy)
+	// when DoDragDrop also allows move for in-app targets.
+	winPreferredDropEffectFormat = "Preferred DropEffect"
 )
 
 var (
@@ -45,6 +50,7 @@ var (
 	dragObjects          = map[uintptr]*dragDataObject{}
 	dragSources          = map[uintptr]*oleDragSource{}
 	formatEnums          = map[uintptr]*formatEnum{}
+	activeDragSource     *oleDragSource
 )
 
 // CF_UNICODETEXT uses CRLF line endings. Match CRLF before a lone CR or LF.
@@ -62,8 +68,10 @@ type dragDataObject struct {
 	onRelease func()
 }
 type oleDragSource struct {
-	vtbl     *[5]uintptr
-	refs     int32
+	vtbl *[5]uintptr
+	refs int32
+	data uintptr
+	localDragState
 	canceled bool
 	escaped  bool // Escape or CancelDataDrag ended the drag
 }
@@ -134,6 +142,14 @@ func initDataSource() {
 				d.err = err
 				return eFail
 			}
+			if f.Tymed&tymedHGlobal != 0 {
+				h := dataGlobal(b)
+				if h == 0 {
+					return eFail
+				}
+				*(*stgMedium)(native(medium)) = stgMedium{Tymed: tymedHGlobal, Handle: h}
+				return sOK
+			}
 			if f.Tymed&tymedStream != 0 {
 				stream := memStream(b)
 				if stream == 0 {
@@ -149,12 +165,7 @@ func initDataSource() {
 				*(*stgMedium)(native(medium)) = stgMedium{Tymed: tymedStream, Handle: stream}
 				return sOK
 			}
-			h := dataGlobal(b)
-			if h == 0 {
-				return eFail
-			}
-			*(*stgMedium)(native(medium)) = stgMedium{Tymed: tymedHGlobal, Handle: h}
-			return sOK
+			return dvFormatEtc
 		}),
 		notImpl,
 		syscall.NewCallback(func(this, format uintptr) uintptr {
@@ -240,7 +251,15 @@ func initDataSource() {
 			}
 			return sOK
 		}),
-		syscall.NewCallback(func(this, effect uintptr) uintptr { return dragDefaultCursors }),
+		syscall.NewCallback(func(this, effect uintptr) uintptr {
+			if s := dragSources[this]; s != nil && s.useMoveCursor(uint32(effect)) {
+				if h, _, _ := procLoadCursorW.Call(0, idcArrow); h != 0 {
+					procSetCursor.Call(h)
+					return sOK
+				}
+			}
+			return dragDefaultCursors
+		}),
 	}
 	formatEnumVtbl = [7]uintptr{
 		syscall.NewCallback(func(this, riid, out uintptr) uintptr { return query(this, riid, out, iidIEnumFormatEtc) }),
@@ -346,7 +365,20 @@ func dataGlobal(b []byte) uintptr {
 }
 
 func newDragData(r platform.DragRequest) uintptr {
-	return newTransferData(r.Data, r.Session, false, false)
+	p := newTransferData(r.Data, r.Session, false, false)
+	if r.Operations == transfer.Copy && r.LocalOperations&transfer.Move != 0 {
+		d := dragObjects[p]
+		f := uint16(registerClipboardFormat(winPreferredDropEffectFormat))
+		if f != 0 && d.providers[f] == nil {
+			if !slices.Contains(d.formats, f) {
+				d.formats = append(d.formats, f)
+			}
+			d.providers[f] = func() ([]byte, error) {
+				return []byte{dropEffectCopy, 0, 0, 0}, nil
+			}
+		}
+	}
+	return p
 }
 
 func newTransferData(data transfer.Data, session string, clipboard, concealed bool) uintptr {
@@ -451,20 +483,35 @@ func (s *surface) SetDropFormats([]transfer.Format) {} // OLE enumerates the off
 func (s *surface) StartDataDrag(r platform.DragRequest) {
 	dropOnce.Do(initDropTarget)
 	data := newDragData(r)
-	source := &oleDragSource{vtbl: &dragSourceVtbl, refs: 1}
+	source := &oleDragSource{
+		vtbl:           &dragSourceVtbl,
+		refs:           1,
+		data:           data,
+		localDragState: initLocalDragState(r),
+	}
 	p := uintptr(unsafe.Pointer(source))
 	dragSources[p] = source
 	s.dragSource = source
-	defer func() { s.dragSource = nil; release(p); release(data) }()
+	prevActive := activeDragSource
+	activeDragSource = source
+	defer func() {
+		if activeDragSource == source {
+			activeDragSource = prevActive
+		}
+		s.dragSource = nil
+		release(p)
+		release(data)
+	}()
 	if len(r.Preview) > 0 {
 		s.dragImage(r, data)
 	}
 	// OLE owns capture during its modal tracking loop.
 	procReleaseCapture.Call()
 	var effect uint32
-	hr, _, _ := procDoDragDrop.Call(data, p, uintptr(r.Operations), uintptr(unsafe.Pointer(&effect)))
+	allowed := source.extOps
+	hr, _, _ := procDoDragDrop.Call(data, p, uintptr(allowed), uintptr(unsafe.Pointer(&effect)))
 	end := screen{}.CursorPoint()
-	result := transfer.Result{Operation: transfer.Operation(effect) & (transfer.Copy | transfer.Move), Point: image.Point{X: end.X, Y: end.Y}}
+	result := transfer.Result{Operation: source.finalOperation(effect), Point: image.Point{X: end.X, Y: end.Y}}
 	if hr != dragDropDrop {
 		result.Operation = transfer.None
 		result.Canceled = hr == dragDropCancel || hr == sOK
@@ -626,7 +673,7 @@ func oleOffer(data uintptr, allowed uint32, keys uintptr) (*platform.DataDragEve
 	formats := map[transfer.Format]uint16{}
 	add := func(f uint16) {
 		canonical := oleFormat(f)
-		if canonical == "" || strings.HasPrefix(string(canonical), clipboardLengthPrefix) || strings.ContainsAny(string(canonical), "\x00\r\n") {
+		if canonical == "" || canonical == winPreferredDropEffectFormat || strings.HasPrefix(string(canonical), clipboardLengthPrefix) || strings.ContainsAny(string(canonical), "\x00\r\n") {
 			return
 		}
 		if canonical == platform.DragSessionFormat {

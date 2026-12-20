@@ -3,6 +3,7 @@ package ui
 import (
 	"time"
 
+	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/style"
 )
 
@@ -12,6 +13,7 @@ import (
 type tipper interface {
 	update()
 	pressed()
+	scrolled()
 	opened(id nodeID)
 	layerOpened(l *layer)
 	keyed(id nodeID)
@@ -45,6 +47,11 @@ func (el Element) Tooltip[V StringValue](v V) Element {
 	t, _ := e.tips.(*tipState)
 	if t == nil {
 		t = newTips(el.c)
+	}
+	// A tooltip may be attached by a different, longer lived owner.
+	// Its binding and optional custom look still use the bare ID.
+	if fresh := e.idle.fresh; fresh != nil && fresh[id] != reactive.CurrentOwner() {
+		delete(fresh, id)
 	}
 	e.n(id).flags |= flagTip | flagHovers
 	bindString(v, func(s string) {
@@ -224,8 +231,8 @@ type tipState struct {
 	// Theme.TooltipRest (wait for the pointer to stop moving).
 	lastPointer Point
 	cancel      func()
-	l      layer
-	text   *Signal[string]
+	l           layer
+	text        *Signal[string]
 	// looks make the tips of TooltipBase, by their anchors; style is the
 	// app's look of the others' (SetTooltipStyle).
 	looks map[nodeID]func(tip Element)
@@ -420,6 +427,21 @@ func (t *tipState) pressed() {
 		t.dismissed = t.hover
 	}
 	t.hide()
+}
+
+// scrolled hides a passive hover tooltip (or cancels its pending delay)
+// when wheel scrolling begins, leaving keyboard-focused tooltips intact.
+func (t *tipState) scrolled() {
+	if t.hover == 0 || t.hover == t.focus && !t.hoverSince.After(t.focusSince) {
+		return
+	}
+	if t.shown == t.hover || t.waiting == t.hover {
+		t.dismissed = t.hover
+		t.hide()
+		// Clear the warm-reopen timestamp so items scrolling under a
+		// stationary pointer do not pop up tooltips immediately.
+		t.hidden = time.Time{}
+	}
 }
 
 // keyed hides the tip of id, which the keys clicked, as a press does,
