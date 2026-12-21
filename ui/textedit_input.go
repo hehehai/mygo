@@ -185,6 +185,7 @@ func (ed *textEdit) commit() {
 
 // restore makes the text and the selection those of s.
 func (ed *textEdit) restore(s textSnapshot) {
+	was := ed.text
 	if ed.buf == nil {
 		ed.setText(s.doc.String())
 	} else {
@@ -192,6 +193,11 @@ func (ed *textEdit) restore(s textSnapshot) {
 	}
 	ed.doc = s.doc
 	ed.commit()
+	// setText moved ed.text already, so commit saw no change: an undo or
+	// a redo is the user's edit, which OnChange hears (ActNow).
+	if ed.buf == nil && ed.text != was && !ed.ownText {
+		ed.e.userChanged(ed.id)
+	}
 	n := ed.n()
 	ed.caret, ed.anchor = min(s.caret, n), min(s.anchor, n)
 	if v := s.vis; v != nil && ed.caret == v.caret && ed.anchor == v.anchor {

@@ -208,3 +208,28 @@ func TestTypingKeysSkipShortcutsWhileTheFocusTakesText(t *testing.T) {
 		t.Fatalf("on a button: T %d, ? %d; want 2 and 1", letter, shiftSlash)
 	}
 }
+
+// Undoing and redoing are the user's edits: OnChange runs, as it does for
+// typing (ActNow).
+func TestUndoRunsOnChange(t *testing.T) {
+	v := NewSignal("")
+	changes := 0
+	var seen string
+	tt := NewTester(func() {
+		TextInput(v).Label("field").AutoFocus().OnChange(func() { changes++; seen = v.Peek() })
+	}, 400, 200)
+	tt.Frame()
+	tt.Type("the")
+	if v.Peek() != "the" || changes == 0 {
+		t.Fatalf("typed: value %q, %d changes", v.Peek(), changes)
+	}
+	before := changes
+	tt.Key(Cmd, KeyZ)
+	if v.Peek() != "" || changes != before+1 || seen != "" {
+		t.Fatalf("undo: value %q, changes %d (want %d), OnChange saw %q", v.Peek(), changes, before+1, seen)
+	}
+	tt.Key(Cmd|Shift, KeyZ)
+	if v.Peek() != "the" || changes != before+2 || seen != "the" {
+		t.Fatalf("redo: value %q, changes %d (want %d), OnChange saw %q", v.Peek(), changes, before+2, seen)
+	}
+}
