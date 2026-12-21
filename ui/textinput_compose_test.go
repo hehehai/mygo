@@ -160,3 +160,51 @@ func TestComposingFollowed(t *testing.T) {
 		}
 	}
 }
+
+// A key that types text goes to the focused text input, not to the
+// window's shortcut of that key: a shortcut taking it would keep the key
+// from the input method, and the field would never get its character
+// (macOS: a key the content took is not interpreted). Chords with Cmd or
+// Ctrl, and the keys a read-only field or no field has, still reach the
+// shortcuts (ActNow).
+func TestTypingKeysSkipShortcutsWhileTheFocusTakesText(t *testing.T) {
+	v, w := NewSignal(""), NewSignal("fixed")
+	var letter, space, shiftSlash, save, f5 int
+	tt := NewTester(func() {
+		Shortcut(0, KeyT, func() { letter++ })
+		Shortcut(0, KeySpace, func() { space++ })
+		Shortcut(Shift, KeySlash, func() { shiftSlash++ })
+		Shortcut(Cmd, KeyS, func() { save++ })
+		Shortcut(0, KeyF5, func() { f5++ })
+		TextInput(v).Label("field")
+		TextInput(w).ReadOnly(true).Label("fixed")
+		Button("other").Label("other")
+	}, 400, 200)
+	tt.Frame()
+	if err := tt.Focus("field"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, KeyT)
+	tt.Key(0, KeySpace)
+	tt.Key(Shift, KeySlash)
+	tt.Key(Cmd, KeyS)
+	tt.Key(0, KeyF5)
+	if letter != 0 || space != 0 || shiftSlash != 0 || save != 1 || f5 != 1 {
+		t.Fatalf("in the field: T %d, Space %d, ? %d, Cmd+S %d, F5 %d; want 0 0 0 1 1", letter, space, shiftSlash, save, f5)
+	}
+	if err := tt.Focus("fixed"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, KeyT)
+	if letter != 1 {
+		t.Fatalf("in a read-only field: T %d, want 1", letter)
+	}
+	if err := tt.Focus("other"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Key(0, KeyT)
+	tt.Key(Shift, KeySlash)
+	if letter != 2 || shiftSlash != 1 {
+		t.Fatalf("on a button: T %d, ? %d; want 2 and 1", letter, shiftSlash)
+	}
+}

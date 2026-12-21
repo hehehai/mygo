@@ -537,7 +537,10 @@ func (e *engine) leadsTo(id, target nodeID) bool {
 //		}
 //	})
 //
-// It is false while the window does not have the keyboard.
+// It is false while the window does not have the keyboard. A key that
+// types text (a letter, a digit, Space, punctuation, with Shift or Alt at
+// most) skips the window's shortcuts while it is true, so that the field
+// gets its character (engine.key).
 func (c *Context) FocusTakesText() bool {
 	e := c.e
 	if e.unfocused || e.focused == 0 || e.disabledIn(e.focused, 0) {

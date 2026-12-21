@@ -1453,6 +1453,12 @@ func (e *engine) key(k KeyEvent) bool {
 		e.activateKey(k) {
 		return true
 	}
+	// A key that types text while the focus takes it is the field's: a
+	// window's shortcut taking it would keep it from the input method,
+	// which brings the field its character after the key (ActNow).
+	if typingKey(k) && e.focusTakesText() {
+		return tipDismissed
+	}
 	if s := e.shortcutFor(k.Mods, k.Key); s != nil {
 		e.repeat = k.Repeat
 		e.handle(s.fn)
