@@ -123,12 +123,23 @@ func (e *engine) zKids(id nodeID) int {
 }
 
 // settleGroups clears the paint marks of the groups in id, whose children
-// a parent painting in z order paints without them.
+// a parent painting in z order paints without them. What they knew from
+// when they last painted goes with the marks: their ink (the marks are
+// what tells it changed, as with what came into them meanwhile), and,
+// for an indexed group, the rows it painted, so that once the parent
+// paints in tree order again they paint anew and leave out only what is
+// out of view now.
 func (e *engine) settleGroups(id nodeID) {
 	for c := e.n(id).first; c != 0; c = e.n(c).next {
 		if n := e.n(c); n.kind == kindGroup {
 			n.painted = false
 			n.dirty &^= dirtyPaint | dirtyPaint<<16
+			e.inks[c].ok = false
+			if xe := e.ext[c]; xe != nil && xe.flow != nil && xe.flow.valid {
+				// Any of its rows may have painted: the next paint by the
+				// index unmarks those out of view (flowVisible).
+				xe.flow.visA, xe.flow.visB = 0, len(xe.flow.spans)
+			}
 			e.settleGroups(c)
 		}
 	}
