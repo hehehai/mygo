@@ -1556,6 +1556,15 @@ func (e *engine) key(k KeyEvent) bool {
 	if took {
 		return true
 	}
+	// A key that types, which an editable text input with the focus left
+	// (its text comes from the input method after the key), is the
+	// input's: no overlay's or window's shortcut takes it, as a text
+	// field keeps its letters on every platform (Refto #119: a grid's
+	// single key C copied the item under the pointer instead of typing c
+	// in a tag field, with or without an input method).
+	if e.focusTypes(k) {
+		return false
+	}
 	// The arrows that move the focus by where the elements are
 	// (SetSpatialFocus) or among a focus group's (FocusGroup), and the
 	// keys of overlays (OverlayShortcut).
@@ -1682,6 +1691,27 @@ func (e *engine) isToggle(id nodeID) bool {
 		return true
 	}
 	return false
+}
+
+// focusTypes reports whether k types in the editable text input with the
+// focus (not a read-only one, nor a TextClient, which takes its keys
+// itself): a key typingKey tells, where Alt types only on macOS
+// (Option+2 is ™; elsewhere Alt with a key is a shortcut, AltGr being
+// Ctrl+Alt).
+func (e *engine) focusTypes(k KeyEvent) bool {
+	if !typingKey(k) || k.Mods&Alt != 0 && !platform.MacKeys {
+		return false
+	}
+	f := e.focused
+	if e.unfocused || f == 0 || e.n(f).flags&flagTextInput == 0 || e.disabledIn(f, 0) {
+		return false
+	}
+	x := e.ext[f]
+	if x == nil {
+		return false
+	}
+	ed, ok := x.widget.(*textEdit)
+	return ok && !ed.readOnly
 }
 
 // typingKey reports whether k is one that types a character, as a
