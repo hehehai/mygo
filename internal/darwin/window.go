@@ -516,10 +516,12 @@ func (w *window) fillWindow(content NSRect, radius int) {
 	}
 
 	w.createContent(content)
+	// The surface is in the window once it is the content: AppKit refuses
+	// a first responder from no window ("…in a different window").
+	send(w.win, "setContentView:", uintptr(w.view))
 	if w.surface != nil {
 		send(w.win, "makeFirstResponder:", uintptr(w.surface.view))
 	}
-	send(w.win, "setContentView:", uintptr(w.view))
 	// Before the material: the glass clears the color roundContent moves.
 	w.roundContent(radius)
 	if o.Vibrancy != "" {
