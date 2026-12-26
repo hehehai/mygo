@@ -434,6 +434,45 @@ func TestWebViewScaled(t *testing.T) {
 	}
 }
 
+// TestWebViewScaledClippedWhereItShows cuts a page scaled up in a posed
+// element by the clipping box around it where the box shows, not by its
+// layout box: scaled past the box's edge, the page stops at the edge; laid
+// out past the edge but shown inside, the page shows.
+func TestWebViewScaledClippedWhereItShows(t *testing.T) {
+	page := newTestWebView()
+	left := NewSignal(float32(100))
+	x := NewSignal(float32(0))
+	tt := NewTester(func() {
+		Box().Style(style.Position(style.Absolute), style.Left(0), style.Top(0), style.Width(300), style.Height(200), style.Overflow(style.Clip)).Children(func() {
+			Box().Style(style.Dynamic(func() style.Attr {
+				return style.Of(style.Position(style.Absolute), style.Left(left.Get()), style.Top(20), style.Width(100), style.Height(50),
+					style.Pose(style.Transform{X: x.Get(), Scale: 2, OriginX: style.Frac(0), OriginY: style.Frac(0)}))
+			})).Children(func() {
+				WebView(page).Style(style.Grow(1))
+			})
+		})
+	}, 400, 300)
+	defer tt.Close()
+	// Laid out at (100, 20, 100, 50), shown at (100, 20, 200, 100): inside.
+	p, ok := webPlaced(tt, page)
+	if !ok || p.Frame != (platform.RectF{X: 100, Y: 20, W: 200, H: 100}) || p.Clip != p.Frame || p.Width != 100 {
+		t.Fatalf("inside, placed %+v", p)
+	}
+	// Shown at (150, 20, 200, 100): cut at the box's right edge, 300.
+	x.Set(50)
+	tt.Frame()
+	if p, ok = webPlaced(tt, page); !ok || p.Clip != (platform.RectF{X: 150, Y: 20, W: 150, H: 100}) {
+		t.Fatalf("past the right edge, placed %+v", p)
+	}
+	// Laid out at (-80, 20) (outside the box), moved to (20, 20): shown whole.
+	left.Set(-80)
+	x.Set(100)
+	tt.Frame()
+	if p, ok = webPlaced(tt, page); !ok || p.Clip != (platform.RectF{X: 20, Y: 20, W: 200, H: 100}) {
+		t.Fatalf("laid out outside, shown inside, placed %+v", p)
+	}
+}
+
 // PassThrough and IgnoreInput elements painted over a WebView must not add
 // themselves to Placement.Covers: a full-window PassThrough(true) ToastViewportBase
 // (which registers OnHover) must let the WebView take pointers everywhere except

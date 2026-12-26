@@ -395,12 +395,17 @@ func (w *webViews) place() {
 		// where the poses move and scale its box, laid out at its own
 		// size: a picture of it, as the platform shows it.
 		lw, lh := b.W, b.H
-		posed := func(r Rect) Rect { return r }
 		if lb, sb := e.absRect(we.id), e.shownBox(we.id); lb != sb && lb.W > 0 && lb.H > 0 {
 			sx, sy := sb.W/lb.W, sb.H/lb.H
-			posed = func(r Rect) Rect { return Rect{sb.X + (r.X-lb.X)*sx, sb.Y + (r.Y-lb.Y)*sy, r.W * sx, r.H * sy} }
+			posed := func(r Rect) Rect { return Rect{sb.X + (r.X-lb.X)*sx, sb.Y + (r.Y-lb.Y)*sy, r.W * sx, r.H * sy} }
+			// Cut where it shows by the clipping elements around it where
+			// they show: their layout boxes are not where the poses put
+			// the page (a page scaled up past the edge of a clipping box
+			// around the posed element showed past it, and one whose
+			// layout box lay past that edge showed nothing).
+			b = posed(b)
+			clip = e.shownClipOf(we.id).Intersect(b)
 		}
-		b, clip = posed(b), posed(clip)
 		// On whole pixels, as the hole is.
 		s := e.scale
 		px := func(r Rect) Rect {
