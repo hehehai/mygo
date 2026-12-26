@@ -157,3 +157,9 @@ Origin: Refto (Act) thread #119 (2026-12-24, a user's report): in the inspector'
 Origin: Refto (Act) thread #167 (2026-12-26): every Refto start logged AppKit's `ERROR: Setting <…> as the first responder for window <MyGoWindow …>, but it is in a different window ((null))! This would eventually crash…`. `fillWindow` made the surface view the first responder before the view was the window's content, i.e. while it was in no window.
 
 - **`fillWindow` sets the content view first, then makes the surface the first responder** (`internal/darwin/window.go`): the error is gone from the unified log of a Refto start on mac-mini (it was there on every start with `actnow.4.12`); the surface still takes the keyboard at once.
+
+### `v1.0.0-beta.9-actnow.4.14` (A Posed Web View Is Clipped Where Its Clip Shows)
+
+Origin: Refto (Act) thread #169 (2026-12-26, live web pages on a board): a page laid out at its card's size inside a posed (scaled, moved) box spilled past the canvas's clip once the card reached the canvas's edge, or was cut where the box had been laid out rather than where it shows.
+
+- **`place` clips a posed web view by the shown clip of its ancestors** (`ui/webview.go`): it used to pose the unposed clip (`clipOf`) with the web view's own pose, which is right only while no ancestor clip cuts the element. It now takes `shownClipOf` (the ancestors' clips where they show) intersected with the posed frame (`TestWebViewScaledClippedWhereItShows`: inside, past the right edge, and laid out outside but moved inside the clip). `TestWebViewPlacement` (unposed, H 249.31 vs 249) fails on mac-mini with and without this change.
