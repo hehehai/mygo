@@ -3863,7 +3863,7 @@ func wheelDelegateMethods() []objc.MethodDef {
 	}
 	return []objc.MethodDef{
 		method(spiDidNotHandleWheelEvent, func(self id, _ objc.SEL, web, ev id) {
-			if w := b().windowFor(self); w != nil && w.web == web {
+			if w := theBackend.windowFor(self); w != nil && w.web == web {
 				w.pageDidNotScroll(ev)
 			}
 		}),

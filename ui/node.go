@@ -553,6 +553,11 @@ func (e *engine) alloc(k kind) nodeID {
 	gen := e.nodes[id].gen + 1
 	e.nodes[id] = node{gen: gen, kind: k, dirty: dirtyLayout | dirtyPaint | dirtyText}
 	e.inks[id] = inkCache{}
+	if e.idle.fresh != nil {
+		if owner := reactive.CurrentOwner(); owner != nil {
+			e.idle.fresh[id] = owner
+		}
+	}
 	e.stats.Made++
 	e.treeGen++
 	return id
@@ -858,13 +863,22 @@ func (e *engine) tidy() {
 	e.recycle()
 	clear(e.freeExt)
 	e.freeExt = nil
+
+	if len(e.retired)-e.idle.checked >= styleSweepAt {
+		e.postMaintenance()
+	}
 }
 
 // recycle frees the nodes retired.
 func (e *engine) recycle() {
 	e.tidyChecked = false
-	ids := e.retired
-	defer func() { e.retired = e.retired[:0] }()
+	e.recycleRetired(e.retired)
+	e.retired = e.retired[:0]
+}
+
+// recycleRetired frees the nodes ids, retired (all of them, or those a
+// sweep on an idle turn found unseen: style_idle.go).
+func (e *engine) recycleRetired(ids []nodeID) {
 	if len(ids) == 0 {
 		return
 	}

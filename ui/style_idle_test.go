@@ -2,8 +2,11 @@ package ui
 
 import (
 	"fmt"
+	"slices"
 	"testing"
+	"time"
 
+	"github.com/egoist/mygo/internal/reactive"
 	"github.com/egoist/mygo/style"
 )
 
@@ -56,7 +59,7 @@ func TestStylesBetweenFrames(t *testing.T) {
 			if o.frames() != frames || o.s.presented != presents || o.s.requested > asked+1 {
 				t.Fatal("maintenance requested extra frames or drew a frame")
 			}
-			if len(s.list) > 3*styleSweepAt || len(e.nodes) > 3*styleSweepAt {
+			if sweeps < 2 || len(s.list) > 3*styleSweepAt || len(e.nodes) > 3*styleSweepAt {
 				t.Error("unbounded allocations without frames")
 			}
 			o.frame()
@@ -69,5 +72,165 @@ func TestStylesBetweenFrames(t *testing.T) {
 				t.Fatal("first frame back did not show the last update and finish retirement")
 			}
 		})
+	}
+}
+
+func TestIdleStyleDispatch(t *testing.T) {
+	width := NewSignal(float32(1))
+	var box Element
+	a := NewTester(func() {}, 100, 100)
+	defer a.Close()
+	b := NewTester(func() {
+		box = Box().Style(style.Height(10), style.Width(width))
+	}, 100, 100)
+	defer b.Close()
+	s := &b.e.styles
+	// Small threshold, including before the first frame. A write in A
+	// queues the merge and the independent maintenance turn on B.
+	s.next = s.grown
+	one := func() func() {
+		t.Helper()
+		q := b.h.takePosted()
+		if len(q) != 1 || len(a.h.takePosted()) != 0 {
+			t.Fatalf("wanted one coalesced task on B, got %d", len(q))
+		}
+		return q[0]
+	}
+	a.e.handle(func() {
+		width.Set(2)
+		Flush()
+		width.Set(3)
+		Flush()
+		one()() // nested event pump
+		if !s.due() {
+			t.Fatal("collected inside another window's handler")
+		}
+		width.Set(4)
+	})
+	reactive.Batch(func() { one()() })
+	if !s.due() {
+		t.Fatal("collected inside a batch")
+	}
+	width.Set(5)
+	one()()
+	if s.grown != 0 || b.e.style(box.id).Width != 5 || a.e.styles.grown == 0 {
+		t.Fatal("wrong window collected or lost pending merge")
+	}
+	s.next = 0
+	width.Set(6)
+	run := one()
+	b.Frame() // the normal path got there first
+	before := s.grown
+	run()
+	if s.grown != before || b.e.idle.fresh != nil {
+		t.Fatal("stale task did work after the frame")
+	}
+	s.next = s.grown
+	width.Set(7)
+	run = one()
+	b.Close()
+	run()
+	if !s.due() {
+		t.Fatal("collected a closed window")
+	}
+}
+
+func TestIdleStyleSynchronousPost(t *testing.T) {
+	o := newHeldHost(t, false, nil) // Post calls back inline
+	defer o.detach()
+	o.frame()
+	s := &o.e.styles
+	s.next = s.grown
+	id := s.styleID(style.Width(123))
+	if !s.due() || !s.valid(id) || s.get(id).Width != 123 {
+		t.Fatal("collected during commit")
+	}
+}
+
+func TestIdleStyleExit(t *testing.T) {
+	open := NewSignal(true)
+	var box Element
+	tt := NewTester(func() {
+		Show(open, func() {
+			box = Box().Style(style.Width(20), style.Height(20), Animate(linear), style.Exit(style.Opacity(0)))
+		})
+	}, 100, 100)
+	defer tt.Close()
+	tt.Frame()
+	e := tt.e
+	e.styles.next = e.styles.grown
+	open.Set(false)
+	to := e.n(box.id).rstyle
+	for _, fn := range tt.h.takePosted() {
+		fn()
+	}
+	if e.styles.grown != 0 || e.n(box.id).flags&flagExiting == 0 || !e.styles.valid(to) || e.style(box.id).Width != 20 {
+		t.Fatal("lost exit target before its last frame")
+	}
+	tt.Advance(time.Second)
+	if box.Valid() {
+		t.Fatal("exit never completed")
+	}
+}
+
+func TestIdleStyleRetirement(t *testing.T) {
+	var root Element
+	tt := NewTester(func() { root = Box() }, 100, 100)
+	defer tt.Close()
+	e := tt.e
+	// Exercise retirement pressure independently of style pressure.
+	churn := func() {
+		o := reactive.NewRoot()
+		o.Run(func() {
+			root.Children(func() {
+				for range styleSweepAt {
+					Box().Remove()
+				}
+			})
+		})
+		o.Dispose()
+		for _, fn := range tt.h.takePosted() {
+			fn()
+		}
+	}
+	churn()
+	label := NewSignal("A")
+	var change, key, focus, input, text, tip, other Element
+	e.owner.Run(func() {
+		root.Children(func() {
+			change = Box().OnChange(func() {})
+			key = Box().OnKeyUp(func(KeyEvent) bool { return true })
+			focus = Box()
+			e.followFocusOwned(focus.id, func(bool) {})
+			input = Box()
+			e.textInput = input.id // the platform still knows this client
+			text = Text(label)
+		})
+	})
+	o := reactive.NewRoot()
+	o.Run(func() { root.Children(func() { other, tip = Box(), Box() }) })
+	e.owner.Run(func() { tip.Tooltip(label) })
+	o.Dispose()
+	for _, el := range []Element{change, key, focus, input, text, tip, other} {
+		el.Remove()
+	}
+	churn()
+	var next Element
+	root.Children(func() {
+		for len(e.free) > 0 {
+			next = Text("B")
+		}
+	})
+	label.Set("A2")
+	if !next.Valid() || e.texts[next.id] != "B" || e.n(text.id).gen != text.gen {
+		t.Fatal("old text binding can write to a new element")
+	}
+	for _, el := range []Element{change, key, focus, input, text, tip} {
+		if !slices.Contains(e.retired, el.id) || slices.Contains(e.free, el.id) {
+			t.Fatalf("recycled id %d before its owner or input client went away", el.id)
+		}
+	}
+	if other.Valid() || e.n(other.id).gen == other.gen || len(e.nodes) > 2*styleSweepAt+16 {
+		t.Fatal("stale handle revived or retirement grew without bound")
 	}
 }

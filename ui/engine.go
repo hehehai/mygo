@@ -47,6 +47,7 @@ type engine struct {
 	// last recycle, which asked whether the window shows.
 	tidyAsked, tidyChecked bool
 	styles                 styleTable
+	idle                   idleMaintenance
 	// replacing is the group of a Dynamic making its elements anew, in
 	// building, a group aside: the elements it holds besides building
 	// leave once the run went through, which an element made meanwhile
@@ -896,6 +897,7 @@ func newEngine(h host) *engine {
 		// Text of the usual size until the desktop tells otherwise.
 		prefs: Preferences{TextScale: 1},
 	}
+	e.styles.window = e
 	e.lit = e.theme
 	// Id 0 is no node; start with room for a small tree so alloc does not
 	// immediately reallocate on root.
@@ -1104,6 +1106,8 @@ func (e *engine) frame(now time.Time) {
 		return
 	}
 	defer e.ctx.enter()()
+	e.idle.fresh = nil
+	e.idle.checked = 0
 	e.fstats.begin(e)
 	e.now = now
 	if e.styles.due() {

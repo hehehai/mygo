@@ -342,6 +342,10 @@ func (d *dynamic) run(fn func()) {
 		// Keep this run separate from the previous one until it succeeds.
 		e.n(g).grp |= groupBoundary
 
+		if e.idle.fresh != nil {
+			// Private scaffolding never given to a binding or to the app.
+			e.idle.fresh[g] = nil
+		}
 		e.stats.Made-- // scaffolding, not an element
 		e.insert(id, g, 0)
 	}
