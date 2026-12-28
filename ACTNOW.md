@@ -20,11 +20,19 @@ Dropped, as upstream now does the same:
 
 Partly absorbed (the rest kept):
 
-- `96019281a` posed clips: the `frameClip` half is upstream #3352 (`scene.MovedClipOp` folds the scale). The `markEnclosing` posed check stays (`cutInFrame`, `reshapesOwn`).
+- `96019281a` posed clips: absorbed. The `frameClip` half is upstream #3352 (`scene.MovedClipOp` folds the scale), and the `markEnclosing` posed check is upstream #3340, which cuts a clip that shares the drawing's transform in the shader (upstream's `TestScaledSquareClipSharesTheDrawing` failed with ours). Our `TestPosedClipsCutInTheShader` stays.
 - `73be017f3` opacity groups: retiring a node's transient layers is upstream's `letGoOfLayers`. The canvas sweep under churn and the instance floor of 64 for small layers stay.
 - `fa90dccf3` stable parent: upstream `e.kept(c.parent)`. Only the test stays.
-- `e1178b366` 4.6 parity: hiding hover tips on a scroll is upstream's `tipState.scrolled(id)`. The rest stays, with fields on `x.more` / `x.scroll`.
+- `e1178b366` 4.6 parity: hiding hover tips on a scroll is upstream's `tipState.scrolled(id)`. The rest stays, with fields on `x.more` / `x.scroll`. The secondary press told to `OnPointer` before a context menu now skips elements that hear upstream's `OnMenuPress` (a terminal, a collection's rows), which learn of it that way, and the press goes to what is under the pointer after an `OnPointer` rebuilt it.
 - `a8d622189` updater transport and resume: resuming a download moved into `internal/updatehttp` (`Get` resumes with Range/If-Range, `TestGetResumes`). `Updater.SetTransport` is dropped for upstream `plugins/updater.SetHTTPClient`.
+
+Kept and adapted:
+
+- `9c59b057b` idle style reclaim: still needed. Upstream's `tidy` frees a window's retired nodes only while it is out of sight; a host holding frames while the window shows (`TestStylesBetweenFrames`, rebuild) still grows without it. A binding's layer now changes its style in place upstream, so every path that grows the table (`commit`, `addOwn`, resolved styles: `styleTable.grew`) asks the idle sweep, and retiring a node asks for the idle recycle as before.
+- `cursorImg` and `onExpand` moved to `moreExt`: `nodeExt` stays in the 128-byte class (`TestNodeExtPackedSize`).
+- `webview_gestures.go`'s private selectors are named in `spi.go` (empty in `spi_appstore.go`; `TestSPIOnlyInSPIFiles`).
+
+Tests on mac-mini (`go test ./...`, darwin): everything passes but what also fails at `v1.0.0-beta.9-actnow.4.15` or upstream `v1.0.0-beta.17` on that machine: the keychain's `TestSecretSetEmpty*`, `TestNonASCIIKeyEquivalent`, `TestRegisterFontVariation`, `plugins/render` `TestRateLimitsAndColorimetry`, `TestWebViewPlacement`. `go vet` passes for darwin, windows and linux.
 
 Merged with an upstream API of the same name (apps change as noted):
 
