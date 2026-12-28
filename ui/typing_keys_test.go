@@ -2,6 +2,7 @@ package ui
 
 import (
 	"testing"
+	"time"
 
 	"github.com/egoist/mygo/internal/platform"
 	"github.com/egoist/mygo/style"
@@ -144,6 +145,7 @@ func TestTypingKeysSkipAncestors(t *testing.T) {
 	if place.Peek() != "h" {
 		t.Errorf("h in the sidebar chose %q", place.Peek())
 	}
+	tt.Advance(2 * time.Second) // a new word, not "h1"
 	tt.Key(0, Key1)
 	if place.Peek() != "one" {
 		t.Errorf("1 in the sidebar chose %q", place.Peek())
