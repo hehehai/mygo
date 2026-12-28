@@ -761,10 +761,7 @@ func (t *styleTable) commit(slot, same uint32) uint32 {
 	}
 	t.updateMeta(slot)
 	t.same[slot], t.hashed[slot] = same, hashYoung
-	t.grown++
-	if t.due() && t.window != nil {
-		t.window.postMaintenance()
-	}
+	t.grew()
 	return slot | uint32(t.gens[slot])<<styleSlotBits
 }
 
@@ -835,7 +832,7 @@ func (t *styleTable) addOwn(s *cstyle) uint32 {
 		t.logical = true
 	}
 	t.same[slot], t.hashed[slot] = 0, hashOwn
-	t.grown++
+	t.grew()
 	return slot | uint32(t.gens[slot])<<styleSlotBits
 }
 
@@ -1041,6 +1038,15 @@ func (t *styleTable) cut(n int) {
 // due reports whether enough styles were made since the last sweep to
 // sweep again.
 func (t *styleTable) due() bool { return t.grown > t.next }
+
+// grew counts a style added, and once a sweep is due has the window
+// sweep on an idle turn of its host, frames held or not (style_idle.go).
+func (t *styleTable) grew() {
+	t.grown++
+	if t.window != nil && t.due() {
+		t.window.postMaintenance()
+	}
+}
 
 // sweep frees the styles of the ids that no element or view holds (held,
 // which passes each to keep), and the resolved styles of
@@ -1424,7 +1430,7 @@ func (t *styleTable) resolve(id uint32, states uint16, rtl bool) uint32 {
 	}
 	r := t.intern(m)
 	t.resolved[key] = r
-	t.grown++
+	t.grew()
 	return r
 }
 

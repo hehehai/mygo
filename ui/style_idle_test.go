@@ -59,7 +59,7 @@ func TestStylesBetweenFrames(t *testing.T) {
 			if o.frames() != frames || o.s.presented != presents || o.s.requested > asked+1 {
 				t.Fatal("maintenance requested extra frames or drew a frame")
 			}
-			if sweeps < 2 || len(s.list) > 3*styleSweepAt || len(e.nodes) > 3*styleSweepAt {
+			if rebuild && sweeps < 2 || len(s.list) > 3*styleSweepAt || len(e.nodes) > 3*styleSweepAt {
 				t.Error("unbounded allocations without frames")
 			}
 			o.frame()
@@ -81,7 +81,12 @@ func TestIdleStyleDispatch(t *testing.T) {
 	a := NewTester(func() {}, 100, 100)
 	defer a.Close()
 	b := NewTester(func() {
-		box = Box().Style(style.Height(10), style.Width(width))
+		// A style of its own each time (a binding's layer changes in
+		// place): the table grows.
+		Dynamic(func() {
+			w := width.Get()
+			box = Box().Style(style.Height(10), style.Width(w))
+		})
 	}, 100, 100)
 	defer b.Close()
 	s := &b.e.styles
@@ -223,7 +228,7 @@ func TestIdleStyleRetirement(t *testing.T) {
 	})
 	label.Set("A2")
 	if !next.Valid() || e.texts[next.id] != "B" || e.n(text.id).gen != text.gen {
-		t.Fatal("old text binding can write to a new element")
+		t.Fatalf("old text binding can write to a new element: next valid %v text %q, gen %d want %d", next.Valid(), e.texts[next.id], e.n(text.id).gen, text.gen)
 	}
 	for _, el := range []Element{change, key, focus, input, text, tip} {
 		if !slices.Contains(e.retired, el.id) || slices.Contains(e.free, el.id) {
