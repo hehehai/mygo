@@ -43,7 +43,7 @@ func trayDecorations(t *testing.T) {
 	}
 	send(class("NSApplication"), "sharedApplication")
 	saved := theBackend
-	b := &Backend{trays: map[id]*tray{}}
+	b := &Backend{trays: map[id]*tray{}, trayItems: map[id]*tray{}}
 	theBackend = b
 	defer func() { theBackend = saved }()
 	pt, err := b.NewTray("", nopTrayHandler{})
