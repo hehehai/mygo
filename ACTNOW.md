@@ -9,6 +9,10 @@ Base: upstream `v1.0.0-beta.17` since `v1.0.0-beta.17-actnow.1` (before it, `v1.
     git fetch upstream --tags
     git rebase --onto <new upstream tag> v1.0.0-beta.17 <branch>
 
+## `v1.0.0-beta.17-actnow.2`
+
+- `mygo.Protocol` kept as a thin forward to package `protocol` (`protocol_compat.go`), because actnowkit's `feedbackui` (v0.25.0) still calls `mygo.Protocol.Handle/IsHandled`. Build tag `mygo_nocompat` leaves it out; `TestLinksNoHTTP` checks with it so the no-HTTP link guarantee still holds. New code uses package `protocol`.
+
 ## `v1.0.0-beta.17-actnow.1` (Rebased Onto Upstream `v1.0.0-beta.17`)
 
 Origin: Refto (Act) thread #188 (2026-12-28, the 2026-12 upgrade). The `v1.0.0-beta.9-actnow.4.x` line (103 patches, last `v1.0.0-beta.9-actnow.4.15` = `f70418505`) is replayed onto upstream `v1.0.0-beta.17` with `git rebase --onto v1.0.0-beta.17 v1.0.0-beta.9`. 101 patches stay; every patch Refto names as required (d20f04b35, 83a2d0db9, 73be017f3, 9c59b057b, 49cf3a2e2, e1178b366, 783def50f, 201ed312a, 184df92c4, 360417760, 9c40962c6, 1c7b7f979, 6f8483691, 748df61e6, 763caba76, f70418505) is in it.
