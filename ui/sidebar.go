@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"strings"
 	"time"
 
@@ -248,10 +249,16 @@ func (s *sidebarState) key(e *engine, id nodeID, k KeyEvent) bool {
 			}
 		}
 	}
+	// A sidebar with entries not built (SidebarEntry) builds the rows in
+	// view itself: it builds the item chosen and brings it into view, its
+	// rows' places, as last laid out, on their way there.
+	windowed := slices.ContainsFunc(items, func(it sidebarEntry) bool { return it.item.entry })
 	if to >= 0 && to < len(items) {
 		setByUser(e, id, s.selected, items[to].item.id)
-		e.reveal(items[to].node)
-	} else if (k.Key == KeyDown || k.Key == KeyUp) && at >= 0 && !items[at].disabled {
+		if !windowed {
+			e.reveal(items[to].node)
+		}
+	} else if (k.Key == KeyDown || k.Key == KeyUp) && at >= 0 && !items[at].disabled && !windowed {
 		e.reveal(items[at].node)
 	}
 	return true

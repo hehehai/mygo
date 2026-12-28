@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"fmt"
 	"testing"
 	"time"
 
@@ -340,5 +341,44 @@ func TestSidebarEntry(t *testing.T) {
 	// Unbuilt entries do not appear as accessible rows.
 	if tt.find("Archive") != 0 || tt.find("Zebra") != 0 {
 		t.Errorf("unbuilt SidebarEntry appeared in the accessibility tree")
+	}
+}
+
+// TestSidebarEntryKeysLeaveScroll: a sidebar with entries not built
+// (SidebarEntry) builds the rows in view itself, and brings the item the
+// keys chose into view: the keys leave its scrolling alone, its rows'
+// places as last laid out being on their way (a row the app builds
+// where it shows now, other rows moving).
+func TestSidebarEntryKeysLeaveScroll(t *testing.T) {
+	selected := NewSignal("item-00")
+	scroll := NewScrollState()
+	tt := NewTester(func() {
+		Sidebar(selected, func() {
+			for i := range 30 {
+				SidebarItem(fmt.Sprintf("item-%02d", i), nil, fmt.Sprintf("Item %02d", i))
+			}
+			SidebarEntry("zebra", "Zebra")
+		}).Style(style.Width(200), style.Height(150)).TrackScroll(scroll)
+	}, 400, 300)
+	defer tt.Close()
+	if err := tt.Click("Item 00"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
+	if scroll.MaxY() <= 0 {
+		t.Fatalf("setup: expected scrollable sidebar, maxY=%v", scroll.MaxY())
+	}
+	tt.Key(0, KeyEnd)
+	tt.Frame()
+	if got := selected.Peek(); got != "zebra" {
+		t.Fatalf("after End: selected = %q, want zebra", got)
+	}
+	tt.Key(0, KeyUp)
+	tt.Frame()
+	if got := selected.Peek(); got != "item-29" {
+		t.Fatalf("after Up: selected = %q, want item-29", got)
+	}
+	if scroll.Y() != 0 {
+		t.Errorf("the keys scrolled a sidebar with entries not built to %v", scroll.Y())
 	}
 }
