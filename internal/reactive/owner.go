@@ -887,7 +887,7 @@ func OnCleanup(fn func()) {
 }
 
 // Disposed reports whether the owner has finished disposing its bindings.
-func (o *Owner) Disposed() bool { return o.disposed }
+func (o *Owner) Disposed() bool { return o.isDisposed() }
 
 // CurrentOwner returns the current owner, or nil.
 func CurrentOwner() *Owner { return currentOwner() }

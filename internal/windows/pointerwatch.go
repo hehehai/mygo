@@ -130,12 +130,12 @@ func foregroundInMoveSize() bool {
 	return r != 0 && info.Flags&guiInMoveSize != 0
 }
 
-func sampleWindowsPointer() pointerSample {
+func sampleWindowsPointer() watchSample {
 	var pt point
 	r, _, _ := procGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))
 	primary, _ := primaryMouseVK()
 	primaryDown := asyncKeyDown(primary)
-	return pointerSample{
+	return watchSample{
 		phys:        platform.Point{X: int(pt.X), Y: int(pt.Y)},
 		ok:          r != 0,
 		primaryDown: primaryDown,

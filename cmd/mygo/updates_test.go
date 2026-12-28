@@ -916,7 +916,7 @@ func TestWriteDeltasPrereleases(t *testing.T) {
 	build := func(c *Config) update.Manifest {
 		t.Helper()
 		stage := t.TempDir()
-		written, err := writeArchive(c, stage, target, app(stage, c.Version))
+		written, err := writeArchive(c, stage, target, app(stage, c.Version), "")
 		if err != nil {
 			t.Fatal(err)
 		}

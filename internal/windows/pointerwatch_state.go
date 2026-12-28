@@ -26,8 +26,8 @@ const (
 	pointerDragThresholdDIP = 4
 )
 
-// pointerSample is one raw reading of the pointer and primary mouse button.
-type pointerSample struct {
+// watchSample is one raw reading of the pointer and primary mouse button.
+type watchSample struct {
 	phys        platform.Point
 	ok          bool // false if GetCursorPos failed (e.g. UAC / locked desktop)
 	primaryDown bool
@@ -36,7 +36,7 @@ type pointerSample struct {
 
 // pointerWatchHooks supplies the OS operations for pointerWatchCore.
 type pointerWatchHooks struct {
-	sample     func() pointerSample
+	sample     func() watchSample
 	toDIP      func(phys platform.Point) platform.Point
 	buttons    func() int
 	isActive   func() bool
@@ -323,7 +323,7 @@ func (c *pointerWatchCore) dispatch(p platform.Point, dragging bool) {
 // ends a stuck drag if the primary button is up, and restarts the polling timer
 // if watchers exist without one. Watchers are not notified directly.
 func (c *pointerWatchCore) refresh() platform.PointerNow {
-	var s pointerSample
+	var s watchSample
 	if c.hooks.sample != nil {
 		s = c.hooks.sample()
 	}

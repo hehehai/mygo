@@ -496,7 +496,7 @@ func installAppImage(ctx context.Context, get update.Getter, m update.Manifest, 
 	defer os.RemoveAll(work)
 	path := filepath.Join(work, filepath.Base(target))
 	file := update.File{App: packageIdentifier, Kind: "appimage", Target: updateTarget(), Version: m.Version}
-	if err := download(ctx, get, img.URL, img.Size, file, img.Signature2, img.Signatures, pub, path, progress); err != nil {
+	if err := download(ctx, get, img.URL, img.Size, file, img.Signature2, img.Signatures, signed{version: m.Version}, pub, path, progress); err != nil {
 		return err
 	}
 	if err := checkAppImage(path); err != nil {

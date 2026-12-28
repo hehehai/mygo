@@ -5,8 +5,6 @@ import (
 	"image"
 	"math/rand/v2"
 	"runtime"
-
-	"math/rand/v2"
 	"slices"
 	"testing"
 	"weak"

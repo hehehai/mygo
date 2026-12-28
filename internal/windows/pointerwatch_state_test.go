@@ -14,7 +14,7 @@ type pointerReport struct {
 }
 
 type testPointerEnv struct {
-	sample     pointerSample
+	sample     watchSample
 	buttons    int
 	active     bool
 	toDIP      func(platform.Point) platform.Point
@@ -27,7 +27,7 @@ type testPointerEnv struct {
 
 func newTestPointerEnv(initial platform.Point, space *dipSpace) *testPointerEnv {
 	e := &testPointerEnv{
-		sample:  pointerSample{phys: initial, ok: true},
+		sample:  watchSample{phys: initial, ok: true},
 		startOK: true,
 	}
 	if space != nil {
@@ -42,7 +42,7 @@ func newTestPointerEnv(initial platform.Point, space *dipSpace) *testPointerEnv 
 		}
 	}
 	e.core = newPointerWatchCore(pointerWatchHooks{
-		sample:   func() pointerSample { return e.sample },
+		sample:   func() watchSample { return e.sample },
 		toDIP:    func(p platform.Point) platform.Point { return e.toDIP(p) },
 		buttons:  func() int { return e.buttons },
 		isActive: func() bool { return e.active },
@@ -297,7 +297,7 @@ func TestPointerWatchCursorReadFailure(t *testing.T) {
 	// Simulate UAC / lock screen: GetCursorPos fails (returns 0,0, ok=false)
 	// and primary button is released. Must NOT jump to (0,0), must end drag
 	// at last known coordinate.
-	env.sample = pointerSample{phys: platform.Point{}, ok: false, primaryDown: false}
+	env.sample = watchSample{phys: platform.Point{}, ok: false, primaryDown: false}
 	env.core.tick()
 	// Repeated failures while idle emit nothing.
 	env.core.tick()
