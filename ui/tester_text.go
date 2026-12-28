@@ -186,6 +186,29 @@ func (t *Tester) KeyRelease(mods Modifiers, key Key) {
 	t.Frame()
 }
 
+// TypeKey presses key with mods as a keyboard types: the key goes to the
+// content first, and only when nothing took it does text come after it,
+// as the input method's (macOS's keyDown: hands the key to
+// interpretKeyEvents: only when the content left it unhandled). It
+// reports whether the content took the key — then nothing is typed. Type
+// alone sends the text without the key, as an input method committing a
+// composition does (Refto #196: letters typed in a field inside a sidebar
+// went to the sidebar's choosing by letter, which Type never showed).
+func (t *Tester) TypeKey(mods Modifiers, key Key, text string) bool {
+	if t.composingKey(mods) {
+		t.Frame()
+		return false
+	}
+	handled := false
+	t.e.event(platform.SurfaceEvent{Kind: platform.KeyPressed, Key: platform.Key(key), Mods: platform.Modifiers(mods), Handled: &handled})
+	if !handled && text != "" {
+		t.e.event(platform.SurfaceEvent{Kind: platform.TextInput, Text: text})
+	}
+	t.e.event(platform.SurfaceEvent{Kind: platform.KeyReleased, Key: platform.Key(key), Mods: platform.Modifiers(mods)})
+	t.Frame()
+	return handled
+}
+
 // CodeDown presses a key that only its place on the keyboard names
 // (KeyEvent.Code), as a modifier on its own or Caps Lock, and reports
 // whether the content took it: mods are the modifiers held with it, its

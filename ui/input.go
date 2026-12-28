@@ -1548,7 +1548,17 @@ func (e *engine) key(k KeyEvent) bool {
 	}
 	took := false
 	e.keyTypes = false
+	// A key that types in the editable text input with the focus is the
+	// input's (its text comes from the input method after the key): its
+	// own OnKey sees it, the elements around it do not, as a sidebar's or
+	// a list's letters choosing an item (Refto #196: the name of a folder
+	// typed in its field in the sidebar chose the sidebar's items instead,
+	// typing nothing, and the A of a word went to the page "AI …").
+	types := e.focusTypes(k)
 	e.chain(e.focused, func(a nodeID) bool {
+		if types && a != e.focused {
+			return true
+		}
 		if x := e.ext[a]; x != nil && x.more.onKey != nil {
 			e.handle(func() { took = x.more.onKey(k) })
 			// An element taking text itself (TextClient), as a terminal,

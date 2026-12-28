@@ -4,6 +4,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/internal/platform"
+	"github.com/egoist/mygo/style"
 )
 
 // TestTypingKeysStayInTextInput (Refto #119): a key that types, pressed in
@@ -72,5 +73,79 @@ func TestTypingKeysStayInTextInput(t *testing.T) {
 		if !press(Shift, KeyC) || shiftC != s+1 {
 			t.Errorf("Shift+C on %s: %d", at, shiftC)
 		}
+	}
+}
+
+// TestTypingKeysSkipAncestors (Refto #196): a key that types — a letter,
+// a digit, punctuation, a space — in an editable text input inside a
+// sidebar (an item renamed in place) is the input's: the sidebar does not
+// choose an item by it ("a" chose the item "AI …" and typed nothing),
+// an OnKey around the input does not see it, and it is not reported
+// handled, so the input method types it (TypeKey). The arrows, Home and
+// End stay the field's too. Escape, Return and Cmd chords still reach the
+// OnKey around it, and the window's shortcuts; the sidebar itself
+// focused, its letters choose as before.
+func TestTypingKeysSkipAncestors(t *testing.T) {
+	place, name := NewSignal("b"), NewSignal("")
+	var seen []Key
+	cmdK := 0
+	tt := NewTester(func() {
+		Shortcut(Cmd, KeyK, func() { cmdK++ })
+		Row().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			Sidebar(place, func() {
+				SidebarItem("a", nil, "Alpha")
+				SidebarItem("b", nil, "").Children(func() {
+					TextInput(name).Label("name")
+				})
+				SidebarItem("one", nil, "1 One")
+				SidebarItem("h", nil, "Hotel")
+			}).Style(style.Width(200)).OnKey(func(k KeyEvent) bool {
+				seen = append(seen, k.Key)
+				return k.Key == KeyEscape || k.Key == KeyEnter || k.Key == KeyB && k.Mods == Cmd
+			})
+		})
+	}, 500, 300)
+	if err := tt.Focus("name"); err != nil {
+		t.Fatal(err)
+	}
+	for _, k := range []struct {
+		mods Modifiers
+		key  Key
+		text string
+	}{{0, KeyA, "a"}, {0, KeyH, "h"}, {Shift, KeyO, "O"}, {0, Key1, "1"}, {0, KeySpace, " "}, {0, KeyMinus, "-"}, {0, KeyPeriod, "."}, {0, KeySlash, "/"}} {
+		if tt.TypeKey(k.mods, k.key, k.text) {
+			t.Errorf("%v+%v reported handled in the field: the input method would not type it", k.mods, k.key)
+		}
+	}
+	if name.Peek() != "ahO1 -./" || place.Peek() != "b" || len(seen) != 0 {
+		t.Fatalf("typed in the field: text %q, chose %q, the OnKey around it saw %v", name.Peek(), place.Peek(), seen)
+	}
+	for _, k := range []Key{KeyDown, KeyUp, KeyHome, KeyEnd} {
+		tt.Key(0, k)
+		if place.Peek() != "b" {
+			t.Fatalf("%v in the field chose %q", k, place.Peek())
+		}
+	}
+	// Keys that do not type: the OnKey around it, the window's shortcuts.
+	seen = nil
+	if !tt.TypeKey(0, KeyEscape, "") || !tt.TypeKey(0, KeyEnter, "") || !tt.TypeKey(Cmd, KeyB, "") {
+		t.Errorf("Escape, Return or Cmd+B not taken: the OnKey around the field saw %v", seen)
+	}
+	if want := []Key{KeyEscape, KeyEnter, KeyB}; len(seen) < 3 || seen[0] != want[0] || seen[len(seen)-2] != want[1] || seen[len(seen)-1] != want[2] {
+		t.Errorf("the OnKey around the field saw %v, want %v", seen, want)
+	}
+	tt.Key(Cmd, KeyK)
+	if cmdK != 1 {
+		t.Errorf("Cmd+K in the field: the window's shortcut ran %d times", cmdK)
+	}
+	// The sidebar focused itself: letters and digits choose.
+	tt.Click("Alpha")
+	tt.Key(0, KeyH)
+	if place.Peek() != "h" {
+		t.Errorf("h in the sidebar chose %q", place.Peek())
+	}
+	tt.Key(0, Key1)
+	if place.Peek() != "one" {
+		t.Errorf("1 in the sidebar chose %q", place.Peek())
 	}
 }
