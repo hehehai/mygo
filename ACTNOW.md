@@ -9,6 +9,10 @@ Base: upstream `v1.0.0-beta.17` since `v1.0.0-beta.17-actnow.1` (before it, `v1.
     git fetch upstream --tags
     git rebase --onto <new upstream tag> v1.0.0-beta.17 <branch>
 
+## `v1.0.0-beta.17-actnow.3`
+
+- Upstream's sidebar keys now scroll the item they choose into view; a sidebar with entries not built (`SidebarEntry`, ours) leaves that to the app, which builds the rows in view and brings the chosen one there itself: the reveal went to a row's place as last laid out while the app was moving it (Refto's folder tree, `TestFolderTreeKeysOutOfView`). Test `TestSidebarEntryKeysLeaveScroll`.
+
 ## `v1.0.0-beta.17-actnow.2`
 
 - `mygo.Protocol` kept as a thin forward to package `protocol` (`protocol_compat.go`), because actnowkit's `feedbackui` (v0.25.0) still calls `mygo.Protocol.Handle/IsHandled`. Build tag `mygo_nocompat` leaves it out; `TestLinksNoHTTP` checks with it so the no-HTTP link guarantee still holds. New code uses package `protocol`.
