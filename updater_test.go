@@ -28,6 +28,7 @@ import (
 	"time"
 
 	"github.com/egoist/mygo/internal/update"
+	"github.com/egoist/mygo/internal/updatehttp"
 )
 
 // updateKeys are the private keys of the public keys updateServer returns.
@@ -720,8 +721,7 @@ func TestUpdaterBetaChannel(t *testing.T) {
 		fmt.Fprintf(w, `{"version": %q, "url": "https://example.com/app-%s.tar.gz", "size": 1, "signature": "sig"}`, v, v)
 	}))
 	defer srv.Close()
-	defer func(r []time.Duration) { httpRetries = r }(httpRetries)
-	httpRetries = []time.Duration{time.Millisecond, time.Millisecond}
+	defer updatehttp.SetRetries([]time.Duration{time.Millisecond, time.Millisecond})()
 	feeds := channelFeeds{srv.URL + "/app/update.json", srv.URL + "/app/beta/update.json"}
 	set := func(release, beta string, betaStatus int) {
 		mu.Lock()

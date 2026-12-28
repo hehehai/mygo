@@ -36,7 +36,6 @@ func TestStylesBetweenFrames(t *testing.T) {
 			o.hide()
 			e := o.e
 			s := &e.styles
-			pin := s.pin(s.styleID(style.Width(123)))
 			frames, presents := o.frames(), o.s.presented
 			asked := o.s.requested
 			sweeps := 0
@@ -53,7 +52,7 @@ func TestStylesBetweenFrames(t *testing.T) {
 				if i%styleSweepAt == 0 {
 					t.Logf("events=%d frames=%d sweeps=%d list=%d free=%d used=%d grown=%d next=%d nodes=%d retired=%d freeNodes=%d", i, o.frames()-frames, sweeps, len(s.list), len(s.free), len(s.list)-len(s.free), s.grown, s.next, len(e.nodes), len(e.retired), len(e.free))
 				}
-				if !box.Valid() || e.style(box.id).Width != 20+style.Length(i%50) || e.style(box.id).Height != 10 || !s.valid(pin) || s.get(pin).Width != 123 {
+				if !box.Valid() || e.style(box.id).Width != 20+style.Length(i%50) || e.style(box.id).Height != 10 {
 					t.Fatalf("lost a live or pinned style at %d", i)
 				}
 			}

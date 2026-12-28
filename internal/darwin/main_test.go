@@ -15,7 +15,9 @@ func init() { runtime.LockOSThread() }
 
 var mainThreadQueue = make(chan func())
 
-func TestMain(m *testing.M) {
+// runTests runs the tests (file_session_test.go's TestMain) off the main
+// thread, which serves onMainThread meanwhile.
+func runTests(m *testing.M) {
 	done := make(chan int)
 	go func() { done <- m.Run() }()
 	for {

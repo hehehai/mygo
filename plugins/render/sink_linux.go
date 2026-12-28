@@ -160,10 +160,10 @@ var gstEncoders = map[Codec][]gstEncoder{
 		{"vp9enc", "vp9enc target-bitrate=%b keyframe-max-dist=%g end-usage=vbr deadline=1 cpu-used=4 row-mt=true", "I420", "", ""},
 	},
 	ProRes: {
-		{"avenc_prores_ks", "avenc_prores_ks profile=hq", "I422_10LE", ""},
+		{"avenc_prores_ks", "avenc_prores_ks profile=hq", "I422_10LE", "", ""},
 	},
 	ProRes4444: {
-		{"avenc_prores_ks", "avenc_prores_ks profile=4444", "A444_10LE", ""},
+		{"avenc_prores_ks", "avenc_prores_ks profile=4444", "A444_10LE", "", ""},
 	},
 }
 

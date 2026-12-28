@@ -35,7 +35,7 @@ func TestMain(m *testing.M) {
 	}
 	dir := os.Getenv("MYGO_TEST_FILE_DROP_DIR")
 	if dir == "" {
-		os.Exit(m.Run())
+		runTests(m)
 	}
 	load()
 	var err error
