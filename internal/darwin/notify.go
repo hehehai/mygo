@@ -59,7 +59,7 @@ func drainMainQueue() {
 		mainQueue = mainQueue[1:]
 		more := len(mainQueue) > 0
 		mainQueueMu.Unlock()
-		if more {
+		if more && theBackend != nil {
 			theBackend.Signal()
 		}
 		fn()

@@ -3359,7 +3359,7 @@ func registerWindowClasses() {
 	b := func() *Backend { return theBackend }
 	classDef("MyGoWindowDelegate", "NSObject",
 		[]string{"NSWindowDelegate", "WKNavigationDelegate", "WKUIDelegate", "WKScriptMessageHandler", "WKDownloadDelegate", "NSPopoverDelegate"},
-		append(popoverDelegateMethods(), []objc.MethodDef{
+		append(append(popoverDelegateMethods(), wheelDelegateMethods()...), []objc.MethodDef{
 			// NSWindowDelegate
 			method("windowShouldClose:", func(self id, _ objc.SEL, sender id) bool {
 				if w := b().windowFor(self); w != nil {
@@ -3839,13 +3839,6 @@ func registerWindowClasses() {
 				w := b().windowFor(self)
 				jsPrompt(w, goString(prompt), goString(defaultText), handler)
 			}),
-			// WKUIDelegatePrivate: nothing scrolled for a wheel event
-			// (SetGestures' edges, webview_gestures.go).
-			method("_webView:didNotHandleWheelEvent:", func(self id, _ objc.SEL, web, ev id) {
-				if w := b().windowFor(self); w != nil && w.web == web {
-					w.pageDidNotScroll(ev)
-				}
-			}),
 			method("webView:runOpenPanelWithParameters:initiatedByFrame:completionHandler:", func(self id, _ objc.SEL, web, params, frame id, handler uintptr) {
 				w := b().windowFor(self)
 				if w == nil {
@@ -3859,6 +3852,22 @@ func registerWindowClasses() {
 				jsFileInput(w, params, handler)
 			}),
 		}...))
+}
+
+// wheelDelegateMethods is WKUIDelegatePrivate's: nothing scrolled for a
+// wheel event (SetGestures' edges, webview_gestures.go). None in a build
+// for the Mac App Store.
+func wheelDelegateMethods() []objc.MethodDef {
+	if spiDidNotHandleWheelEvent == "" {
+		return nil
+	}
+	return []objc.MethodDef{
+		method(spiDidNotHandleWheelEvent, func(self id, _ objc.SEL, web, ev id) {
+			if w := b().windowFor(self); w != nil && w.web == web {
+				w.pageDidNotScroll(ev)
+			}
+		}),
+	}
 }
 
 // userInitiated reports whether a user's gesture started a navigation

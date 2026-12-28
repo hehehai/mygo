@@ -685,7 +685,7 @@ func (e *engine) overlayFor(list []*overlayShortcut, k KeyEvent) *overlayShortcu
 		id := s.el.node()
 		// An inert element, as an overlay still drawn as it closes, leaves
 		// the key to the overlay under it.
-		if id == 0 || s.key != k.Key || s.mods != k.Mods || !e.shown(id) || e.inertTree(id) || e.goingAway(id) || e.disabledIn(id, 0) {
+		if id == 0 || s.key != k.Key || s.mods != k.Mods || !e.shown(id) || e.inertTree(id) || e.inert(id) || e.goingAway(id) || e.disabledIn(id, 0) {
 			continue
 		}
 		if at := e.layerIndex(id); at > bestAt && at >= floor {

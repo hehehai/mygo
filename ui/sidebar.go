@@ -469,11 +469,14 @@ func (el Element) ExtendsChoice() Element {
 func SidebarEntry(id, label string) {
 	c := cur()
 	e := c.e
-	if sb, _ := widgetOf[*sidebarState](e, c.parent); sb == nil {
+	sb, _ := widgetOf[*sidebarState](e, c.parent)
+	if sb == nil {
 		return
 	}
 	el := c.add(kindGroup)
-	it := &sidebarItem{id: id, label: label, entry: true}
+	// An item counts in the sidebar it belongs to (items), as one nested
+	// sidebar's items do not in the sidebar around it.
+	it := &sidebarItem{id: id, label: label, entry: true, sb: sb}
 	bindString(label, func(s string) { it.label = s })
 	e.x(el.id).widget = it
 }

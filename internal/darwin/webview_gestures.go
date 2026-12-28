@@ -127,8 +127,8 @@ func (w *window) SetGestures(sideways, pinchIn, zoom bool, edges int, edgesSidew
 	w.scroll.Env = scrollEnv{w}
 	g := wheelroute.Routing{Sideways: sideways, Edges: edges, EdgesSideways: edgesSideways, Zoomed: w.zoomedIn}
 	w.scroll.Set(g)
-	if w.web != 0 && respondsTo(w.web, "_setRubberBandingEnabled:") {
-		send(w.web, "_setRubberBandingEnabled:", uintptr(wheelroute.Bounce(g)))
+	if w.web != 0 && respondsTo(w.web, spiSetRubberBandingEnabled) {
+		send(w.web, spiSetRubberBandingEnabled, uintptr(wheelroute.Bounce(g)))
 	}
 	if w.web != 0 && respondsTo(w.web, "setAllowsMagnification:") {
 		send(w.web, "setAllowsMagnification:", boolArg(zoom))
@@ -163,10 +163,10 @@ func (w *window) zoomedIn() bool {
 // showsPDF reports whether the page is a PDF (WebKit's
 // _isDisplayingPDF), and whether WebKit says.
 func (w *window) showsPDF() (pdf, known bool) {
-	if w.web == 0 || !respondsTo(w.web, "_isDisplayingPDF") {
+	if w.web == 0 || !respondsTo(w.web, spiIsDisplayingPDF) {
 		return false, false
 	}
-	return sendBool(w.web, "_isDisplayingPDF"), true
+	return sendBool(w.web, spiIsDisplayingPDF), true
 }
 
 // pdfScale is a PDF's scale: its magnification, or its page zoom set by
@@ -220,10 +220,10 @@ func (w *window) pageTookPinch(m float64) {
 // scrolled to; one that does not scroll is at all four), false when the
 // web view does not say.
 func (w *window) pinnedState() (uint, bool) {
-	if w.web == 0 || !respondsTo(w.web, "_pinnedState") {
+	if w.web == 0 || !respondsTo(w.web, spiPinnedState) {
 		return 0, false
 	}
-	return uint(send(w.web, "_pinnedState")), true
+	return uint(send(w.web, spiPinnedState)), true
 }
 
 // routeScroll sends ev, a scroll event over the web view, to the page or

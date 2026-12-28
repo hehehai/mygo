@@ -67,13 +67,13 @@ const (
 	spiPageVisibilityBasedProcessSuppressionEnabled    = ""
 	spiSetPageVisibilityBasedProcessSuppressionEnabled = ""
 
-	spiFeatures                                    = ""
-	spiIsEnabledForFeature                         = ""
-	spiSetEnabledForFeature                        = ""
-	spiExperimentalFeatures                        = ""
-	spiIsEnabledForExperimentalFeature             = ""
-	spiSetEnabledForExperimentalFeature            = ""
-	spiPreferPageRenderingUpdatesNear60FPSEnabled  = ""
+	spiFeatures                                   = ""
+	spiIsEnabledForFeature                        = ""
+	spiSetEnabledForFeature                       = ""
+	spiExperimentalFeatures                       = ""
+	spiIsEnabledForExperimentalFeature            = ""
+	spiSetEnabledForExperimentalFeature           = ""
+	spiPreferPageRenderingUpdatesNear60FPSEnabled = ""
 
 	spiIsPlayingAudio         = ""
 	spiMediaMutedState        = ""
@@ -115,4 +115,12 @@ const (
 	spiCellCursor                           = ""
 	spiWindowResizeNorthWestSouthEastCursor = ""
 	spiWindowResizeNorthEastSouthWestCursor = ""
+)
+
+// WebKit's, for SetGestures (webview_gestures.go).
+const (
+	spiSetRubberBandingEnabled = ""
+	spiIsDisplayingPDF         = ""
+	spiPinnedState             = ""
+	spiDidNotHandleWheelEvent  = ""
 )

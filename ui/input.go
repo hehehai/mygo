@@ -1092,6 +1092,13 @@ func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 	// click before the menu builds, then drops press capture if a menu opens.
 	if secondary := button == 1 || button == 0 && mods&Ctrl != 0 && macOS; secondary && e.hasContextMenu(deep) {
 		evButton := 1
+		// What hears OnMenuPress, as a terminal or a collection's rows,
+		// learns of the press that way: the press is the menu's.
+		for c := deep; c != 0 && ptrTarget != 0; c = e.n(c).parent {
+			if x := e.ext[c]; x != nil && x.more.menuPress != nil {
+				ptrTarget = 0
+			}
+		}
 		if ptrTarget != 0 {
 			pressClicks := clicks
 			if pressClicks <= 1 || ptrTarget != last && last != 0 {
@@ -1112,6 +1119,7 @@ func (e *engine) pointerDown(p Point, button, clicks int, mods Modifiers) {
 			if e.needsLayout() {
 				e.layout()
 			}
+			deep = e.pressHit(p)
 		}
 		if e.contextMenu(deep, p, false) {
 			if e.pressed != 0 {

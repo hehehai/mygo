@@ -50,13 +50,13 @@ const (
 	spiPageVisibilityBasedProcessSuppressionEnabled    = "_pageVisibilityBasedProcessSuppressionEnabled"
 	spiSetPageVisibilityBasedProcessSuppressionEnabled = "_setPageVisibilityBasedProcessSuppressionEnabled:"
 
-	spiFeatures                                    = "_features"
-	spiIsEnabledForFeature                         = "_isEnabledForFeature:"
-	spiSetEnabledForFeature                        = "_setEnabled:forFeature:"
-	spiExperimentalFeatures                        = "_experimentalFeatures"
-	spiIsEnabledForExperimentalFeature             = "_isEnabledForExperimentalFeature:"
-	spiSetEnabledForExperimentalFeature            = "_setEnabled:forExperimentalFeature:"
-	spiPreferPageRenderingUpdatesNear60FPSEnabled  = "PreferPageRenderingUpdatesNear60FPSEnabled"
+	spiFeatures                                   = "_features"
+	spiIsEnabledForFeature                        = "_isEnabledForFeature:"
+	spiSetEnabledForFeature                       = "_setEnabled:forFeature:"
+	spiExperimentalFeatures                       = "_experimentalFeatures"
+	spiIsEnabledForExperimentalFeature            = "_isEnabledForExperimentalFeature:"
+	spiSetEnabledForExperimentalFeature           = "_setEnabled:forExperimentalFeature:"
+	spiPreferPageRenderingUpdatesNear60FPSEnabled = "PreferPageRenderingUpdatesNear60FPSEnabled"
 
 	spiIsPlayingAudio         = "_isPlayingAudio"
 	spiMediaMutedState        = "_mediaMutedState"
@@ -99,4 +99,12 @@ const (
 	spiCellCursor                           = "_cellCursor"
 	spiWindowResizeNorthWestSouthEastCursor = "_windowResizeNorthWestSouthEastCursor"
 	spiWindowResizeNorthEastSouthWestCursor = "_windowResizeNorthEastSouthWestCursor"
+)
+
+// WebKit's, for SetGestures (webview_gestures.go).
+const (
+	spiSetRubberBandingEnabled = "_setRubberBandingEnabled:"
+	spiIsDisplayingPDF         = "_isDisplayingPDF"
+	spiPinnedState             = "_pinnedState"
+	spiDidNotHandleWheelEvent  = "_webView:didNotHandleWheelEvent:"
 )
