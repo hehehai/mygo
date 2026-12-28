@@ -1,13 +1,41 @@
 # ActNow's changes to MyGo (1.0 port branch `feat/mygo-v1`)
 
-Base: upstream `v1.0.0-beta.9` (`a2ee2441a`). This branch ports ActNow's fork patches from `v0.10.0-actnow.14` (`0f872e6f`) onto MyGo 1.0's retained-mode UI + Signals architecture.
+Base: upstream `v1.0.0-beta.17` since `v1.0.0-beta.17-actnow.1` (before it, `v1.0.0-beta.9`, `a2ee2441a`). This branch ports ActNow's fork patches from `v0.10.0-actnow.14` (`0f872e6f`) onto MyGo 1.0's retained-mode UI + Signals architecture.
 
 > Status: Phase 1 (all non-UI platform, updater, CLI, render, scene, GPU/Metal patches) and Phase 2 (P0 shared UI patches: `PanelKeyboard`, `SetVibrancyStyle`, `SidebarEntry`, `Theme` radii & `TitleWeight`, `Content.FontSmoothing` & `Tester.SetFontSmoothing`, `AccessInfo.Parent/Depth/Pressable`) are ported and verified. P1/P2 app-specific UI patches (Refto 20+ items, Inboxly 4 items) are intentionally deferred until upstream `v1.0.0` GA stabilizes.
 
 ## Sync with upstream
 
     git fetch upstream --tags
-    git rebase --onto <new upstream tag> v1.0.0-beta.9 feat/mygo-v1
+    git rebase --onto <new upstream tag> v1.0.0-beta.17 <branch>
+
+## `v1.0.0-beta.17-actnow.1` (Rebased Onto Upstream `v1.0.0-beta.17`)
+
+Origin: Refto (Act) thread #188 (2026-12-28, the 2026-12 upgrade). The `v1.0.0-beta.9-actnow.4.x` line (103 patches, last `v1.0.0-beta.9-actnow.4.15` = `f70418505`) is replayed onto upstream `v1.0.0-beta.17` with `git rebase --onto v1.0.0-beta.17 v1.0.0-beta.9`. 101 patches stay; every patch Refto names as required (d20f04b35, 83a2d0db9, 73be017f3, 9c59b057b, 49cf3a2e2, e1178b366, 783def50f, 201ed312a, 184df92c4, 360417760, 9c40962c6, 1c7b7f979, 6f8483691, 748df61e6, 763caba76, f70418505) is in it.
+
+Dropped, as upstream now does the same:
+
+- `a515fcddd` notification buttons and text replies (Inboxly): upstream `NotificationOptions.Actions` + `OnNotificationAction`. Refto uses neither.
+- `3708c491a` `Passive` / `NotificationStatus` (Inboxly): upstream `NotificationOptions.Level` (`NotificationPassive`). Refto does not use `NotificationStatus`.
+
+Partly absorbed (the rest kept):
+
+- `96019281a` posed clips: the `frameClip` half is upstream #3352 (`scene.MovedClipOp` folds the scale). The `markEnclosing` posed check stays (`cutInFrame`, `reshapesOwn`).
+- `73be017f3` opacity groups: retiring a node's transient layers is upstream's `letGoOfLayers`. The canvas sweep under churn and the instance floor of 64 for small layers stay.
+- `fa90dccf3` stable parent: upstream `e.kept(c.parent)`. Only the test stays.
+- `e1178b366` 4.6 parity: hiding hover tips on a scroll is upstream's `tipState.scrolled(id)`. The rest stays, with fields on `x.more` / `x.scroll`.
+- `a8d622189` updater transport and resume: resuming a download moved into `internal/updatehttp` (`Get` resumes with Range/If-Range, `TestGetResumes`). `Updater.SetTransport` is dropped for upstream `plugins/updater.SetHTTPClient`.
+
+Merged with an upstream API of the same name (apps change as noted):
+
+- `14a4489f7` release signature: kept beside upstream `signature2`. The updater takes `signature2`, or else `Release` when the app has no post-quantum key. `mygo build` writes both.
+- `e90655ffe` gesture phases: upstream added `ScrollEvent.Phase` (`ScrollPhase`). Ours is now `ScrollEvent.Gesture` (`GesturePhase`) and `platform.SurfaceEvent.Gesture`. Apps reading `ev.Phase` as a `GesturePhase` read `ev.Gesture`. `Pinch.Phase` is unchanged.
+- `45aaf1607` drag: `DragOptions.Local` is dropped for upstream `DragOptions.LocalOperations` (same meaning). The multi-item preview frames sit on upstream's promise items.
+- `4242a1a26` `DropEffect`: kept as the untyped fallback in upstream's `valueOperation`. A typed `OnDropOperation` wins; `None` passes to the ancestors.
+- `c0937c1f3` Windows local drag operations: the `localDragState` (in-process targets negotiate `LocalOperations`; OLE sees only `Operations`) sits on upstream's `runDataDrag` and `oleEffect`. Its drop flag is `localDropped`, apart from upstream's `dropped` (QueryContinueDrag).
+- `65707d758` `SetSystemGuard`: also guards upstream's new `Shell.RevealItem` (`GuardShowItem`) and `Shell.LaunchExecutable` / `LaunchAppWithOptions` (`GuardLaunchApp`).
+- `locales/es`: upstream's 11 new strings are translated.
+- Theme `AccentFill` is palette token 23, as upstream's `MenuHighlight` took 21 and 22. `Context` keeps upstream's `scaleSig`; ours is `pixelScaleSig`.
 
 ## Upstream 1.0 Absorbed / Replaced Patches (Skipped)
 
