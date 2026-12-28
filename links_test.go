@@ -16,7 +16,9 @@ import (
 // updater's requests in builds with updates, and plugins what fetches.
 func TestLinksNoHTTP(t *testing.T) {
 	for _, goos := range []string{"darwin", "linux", "windows"} {
-		for _, tags := range []string{"", "mygo_noinspector"} {
+		// mygo_nocompat leaves out protocol_compat.go (mygo.Protocol for
+		// actnowkit), which links net/http as before.
+		for _, tags := range []string{"mygo_nocompat", "mygo_nocompat,mygo_noinspector"} {
 			cmd := exec.Command("go", "list", "-deps", "-tags", tags, ".", "./examples/hello", "./examples/counter-native")
 			cmd.Env = append(os.Environ(), "GOOS="+goos, "GOARCH=amd64", "CGO_ENABLED=0")
 			cmd.Stderr = os.Stderr
