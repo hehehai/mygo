@@ -982,8 +982,8 @@ func (e *engine) updateCursor() {
 		if e.barOver != 0 {
 			return true
 		}
-		if x := e.ext[a]; x != nil && x.cursorImg != nil {
-			img = x.cursorImg
+		if x := e.ext[a]; x != nil && x.more.cursorImg != nil {
+			img = x.more.cursorImg
 			return true
 		}
 		if cur := e.ownCursor(a); cur != 0 {

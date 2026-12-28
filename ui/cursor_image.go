@@ -38,12 +38,12 @@ func (el Element) CursorImage(c *ImageCursor) Element {
 	}
 	e := el.c.e
 	if c == nil {
-		if x := e.ext[id]; x != nil {
-			x.cursorImg = nil
+		if x := e.ext[id]; x != nil && x.more.cursorImg != nil {
+			x.more.cursorImg = nil
 		}
 	} else {
 		e.n(id).flags |= flagHovers
-		e.x(id).cursorImg = c
+		e.x(id).moreOf().cursorImg = c
 	}
 	if e.hovered != 0 {
 		e.updateCursor()

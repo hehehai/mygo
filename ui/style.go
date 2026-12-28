@@ -438,7 +438,6 @@ func (n *node) states() uint16 { return uint16(n.state) | uint16(n.grp&groupStat
 // Styles equal by == but not by their bytes (+0 and -0) take two ids,
 // which make an element do nothing again (styleDiff).
 type styleTable struct {
-	window *engine // nil for a stand-alone table
 	// serial tells this table from all others, for the ids bundles keep
 	// (bundleID): the low 32 bits of a count.
 	serial uint64
@@ -762,9 +761,6 @@ func (t *styleTable) commit(slot, same uint32) uint32 {
 	t.updateMeta(slot)
 	t.same[slot], t.hashed[slot] = same, hashYoung
 	t.grown++
-	if t.due() && t.window != nil {
-		t.window.postMaintenance()
-	}
 	return slot | uint32(t.gens[slot])<<styleSlotBits
 }
 

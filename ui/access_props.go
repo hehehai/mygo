@@ -242,7 +242,7 @@ func (el Element) OnExpand(fn func(open bool)) Element {
 	if id == 0 {
 		return el
 	}
-	el.c.e.x(id).onExpand = fn
+	el.c.e.x(id).moreOf().onExpand = fn
 	return el
 }
 

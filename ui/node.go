@@ -195,10 +195,6 @@ type nodeExt struct {
 
 	// appPing holds two hashOwn slots that mergeLayers ping-pongs between.
 	appPing [2]uint32
-	// cursorImg is a custom image cursor set via Element.CursorImage.
-	cursorImg *ImageCursor
-	// onExpand handles assistive technology expand/collapse actions.
-	onExpand func(open bool)
 	// labelBy counts the node's Label calls: a binding of one sets the
 	// label only while no later call has named the node.
 	labelBy uint32
@@ -408,6 +404,10 @@ type moreExt struct {
 	// material fills the node in place of its background
 	// (Element.Material).
 	material Material
+	// cursorImg is a custom image cursor set via Element.CursorImage.
+	cursorImg *ImageCursor
+	// onExpand handles assistive technology expand/collapse actions.
+	onExpand func(open bool)
 	// inline is what a text holding elements lays out with (inline.go).
 	inline *inlineText
 	// childExit is where the children leaving go in place of their Exit
@@ -553,11 +553,6 @@ func (e *engine) alloc(k kind) nodeID {
 	gen := e.nodes[id].gen + 1
 	e.nodes[id] = node{gen: gen, kind: k, dirty: dirtyLayout | dirtyPaint | dirtyText}
 	e.inks[id] = inkCache{}
-	if e.idle.fresh != nil {
-		if owner := reactive.CurrentOwner(); owner != nil {
-			e.idle.fresh[id] = owner
-		}
-	}
 	e.stats.Made++
 	e.treeGen++
 	return id
@@ -863,22 +858,13 @@ func (e *engine) tidy() {
 	e.recycle()
 	clear(e.freeExt)
 	e.freeExt = nil
-
-	if len(e.retired)-e.idle.checked >= styleSweepAt {
-		e.postMaintenance()
-	}
 }
 
 // recycle frees the nodes retired.
 func (e *engine) recycle() {
 	e.tidyChecked = false
-	e.recycleRetired(e.retired)
-	e.retired = e.retired[:0]
-}
-
-// recycleRetired frees the nodes ids, retired (all of them, or those a
-// sweep on an idle turn found unseen: style_idle.go).
-func (e *engine) recycleRetired(ids []nodeID) {
+	ids := e.retired
+	defer func() { e.retired = e.retired[:0] }()
 	if len(ids) == 0 {
 		return
 	}

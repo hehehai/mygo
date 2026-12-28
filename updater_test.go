@@ -718,7 +718,7 @@ func TestUpdaterBetaChannel(t *testing.T) {
 			http.NotFound(w, r)
 			return
 		}
-		fmt.Fprintf(w, `{"version": %q, "url": "https://example.com/app-%s.tar.gz", "size": 1, "signature": "sig"}`, v, v)
+		fmt.Fprintf(w, `{"version": %q, "url": "https://example.com/app-%s.tar.gz", "size": 1, "signature": "sig", "signature2": "sig2"}`, v, v)
 	}))
 	defer srv.Close()
 	defer updatehttp.SetRetries([]time.Duration{time.Millisecond, time.Millisecond})()
@@ -862,7 +862,7 @@ func TestUpdaterSource(t *testing.T) {
 	// A source's updates are checked as the feed's: Check refuses one that
 	// is not signed, and Install one that is signed badly, which changes
 	// nothing.
-	src.m.Signature2 = ""
+	src.m.Signature2, src.m.Release = "", ""
 	if up, err := checkUpdate(ctx, src, key, "1.1.9", false); err == nil {
 		t.Errorf("an unsigned update was offered: %+v", up)
 	}
