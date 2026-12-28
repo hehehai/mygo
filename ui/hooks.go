@@ -272,6 +272,30 @@ func (e *engine) command(name string, run bool) bool {
 	return took
 }
 
+// menuKeysFirst is whether the menus take their keys before the window
+// sees them, as on macOS; tests set it.
+var menuKeysFirst = runtime.GOOS == "darwin"
+
+// observesCommands reports whether an element observes input around the
+// focus (ObserveInput), and so sees an edit command of the menus as
+// InputCommand: what is in a disabled element observes nothing.
+func (e *engine) observesCommands() bool {
+	if e.more().observing == 0 {
+		return false
+	}
+	found := false
+	for id := e.focused; id != 0; id = e.n(id).parent {
+		if e.n(id).flags&flagDisabled != 0 {
+			found = false
+			continue
+		}
+		if x := e.inputExtOf(id); x != nil && x.observe != nil {
+			found = true
+		}
+	}
+	return found
+}
+
 // commandKeys are the keys of the Edit menu's commands, and of the View
 // menu's zoom, which native UI has no page for.
 var commandKeys = map[string]KeyEvent{
@@ -289,9 +313,20 @@ var commandKeys = map[string]KeyEvent{
 // input; elsewhere the key comes first, and the menu only after. Of an
 // editor that declined the command (shortcuts), only the shortcuts hear
 // the key: the editor's own keys already said no.
+//
+// Elsewhere (menuKeysFirst unset) the content already left the key, so
+// its shortcuts would not take it now either; an edit command goes to the
+// focused element instead, as macOS's responder chain hands the view its
+// selectAll: — to whatever observes input around the focus
+// (ObserveInput's InputCommand, which saw the SurfaceCommand before this
+// ran), as a canvas chooses all with Ctrl+A. Without one, the menu's item
+// stays grayed and the key does nothing, as before (Refto #197).
 func (e *engine) commandKey(name string, run, shortcuts bool) bool {
 	k, ok := commandKeys[name]
-	if runtime.GOOS != "darwin" || !ok {
+	if !menuKeysFirst {
+		return platform.EditCommands[name] && e.observesCommands()
+	}
+	if !ok {
 		return false
 	}
 	if run && !shortcuts {
