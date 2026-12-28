@@ -164,6 +164,12 @@ func (s *sidebarState) key(e *engine, id nodeID, k KeyEvent) bool {
 	if k.Mods&^Shift != 0 {
 		return false
 	}
+	// An item renamed in place, its field has the focus: the keys that
+	// move in its text are the field's, not the sidebar's to choose
+	// another item with (Refto #196).
+	if f := e.focused; f != id && f != 0 && e.n(f).flags&flagTextInput != 0 {
+		return false
+	}
 	items := s.items(e, id)
 	at := -1
 	for i, it := range items {
