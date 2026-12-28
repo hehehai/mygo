@@ -6,7 +6,7 @@ import "github.com/egoist/mygo/internal/sysguard"
 const (
 	GuardOpenURL      = sysguard.OpenURL      // Shell.OpenExternal, a Link, Context.OpenURL
 	GuardOpenPath     = sysguard.OpenPath     // Shell.OpenPath
-	GuardLaunchApp    = sysguard.LaunchApp    // Shell.LaunchApp (target: the app's path)
+	GuardLaunchApp    = sysguard.LaunchApp    // Shell.LaunchApp, LaunchAppWithOptions, LaunchExecutable (target: the path)
 	GuardShowItem     = sysguard.ShowItem     // Shell.ShowItemInFolder, RevealItem
 	GuardTrash        = sysguard.Trash        // Shell.TrashItem, TrashItemResult
 	GuardNotification = sysguard.Notification // Notification.Show (macOS asks the user the first time)

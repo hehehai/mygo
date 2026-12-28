@@ -358,6 +358,9 @@ func (ShellModule) LaunchExecutable(path string, options LaunchOptions) error {
 			return fmt.Errorf("mygo: Shell.LaunchExecutable: invalid Env[%d], want KEY=value", i)
 		}
 	}
+	if !sysguard.Allows(GuardLaunchApp, path) {
+		return ErrGuarded
+	}
 	// Start on the main thread, but wait for the answer off it: macOS
 	// answers for a bundle once the app has checked in.
 	ch := make(chan error, 1)
