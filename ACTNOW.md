@@ -9,6 +9,22 @@ Base: upstream `v1.0.0-beta.17` since `v1.0.0-beta.17-actnow.1` (before it, `v1.
     git fetch upstream --tags
     git rebase --onto <new upstream tag> v1.0.0-beta.17 <branch>
 
+## `v1.0.0-beta.17-actnow.5`
+
+Origin: Refto (Act) thread #197 (2026-12-28, the Windows smoke test on the Win11 ARM64 VM): on a board, Ctrl+A, Ctrl+C and Ctrl+V did nothing (the context menu's Paste, Delete, Ctrl+Z and Ctrl+G worked), and exporting a board as "poster", typed over the suggested "画板 2.png", saved a file with no extension. (Made first on the 4.x line as `v1.0.0-beta.9-actnow.4.17`, `c5d858ef7` and `c1f38b019`, which Refto never shipped.)
+
+- **Where the window sees the keys first, an edit command the content left goes to what observes input around the focus** (`ui/hooks.go` `commandKey`, `menuKeysFirst`, `observesCommands`):
+  - On Windows the key reaches the content first. A key the content leaves goes to the menu's edit role, which asks `SurfaceCommandEnabled` before it runs.
+  - Off macOS, `commandKey` used to say no, so the item stayed grayed and the key was dropped.
+  - Now Select All, Copy, Cut and Paste (the `platform.EditCommands`) are enabled and taken when an element around the focus has `ObserveInput`. That element sees the command as `InputCommand`, as macOS's responder chain hands the view its `selectAll:`. With no such element, nothing changes.
+  - Zoom stays with its key, and macOS still sends an edit command to the shortcuts of its key.
+  - Tests: `TestEditCommandsReachObserversWhereKeysComeFirst`, `TestEditCommandsGoToShortcutsWhereMenusComeFirst`.
+- **Windows: a save dialog adds the default name's extension to a name typed without one** (`internal/windows/dialog.go`, `platform.SaveExtension`):
+  - Upstream's `IFileDialog::SetDefaultExtension` (#4372) takes the extension only from the filters, and Refto's export gives none.
+  - The extension now comes from `DefaultPath`'s name first, then from the filters.
+  - With no `Filters`, the dialog shows that type as its one file type ("PNG (*.png)") instead of an empty Save as type.
+  - Test: `TestSaveExtension`.
+
 ## `v1.0.0-beta.17-actnow.4`
 
 - 4.16's patch (Refto #196, below under `v1.0.0-beta.9-actnow.4.16`): a key that types in the focused field is the field's — `engine.key` skips the `OnKey` of its ancestors (on beta.17 the handler is `ext.more.onKey`); `ui.Sidebar` leaves a field inside it its keys; `Tester.TypeKey`. Tests `TestTypingKeys*`. (4.15's `DragOptions.Origins`, Refto #193, has been in this line since actnow.1.)
