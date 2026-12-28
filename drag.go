@@ -78,7 +78,7 @@ func (w *Window) startDataDragPrepared(data transfer.Data, local any, options Dr
 	activeDataDrag = src
 	req := platform.DragRequest{Data: src.data, Session: src.token, Operations: operations, LocalOperations: inApp,
 		X: x, Y: y, Preview: pix, Width: width, Height: height,
-		HotX: options.Hotspot.X, HotY: options.Hotspot.Y, Previews: previews, Done: src.finish}
+		HotX: options.Hotspot.X, HotY: options.Hotspot.Y, Previews: previews, Origins: slices.Clone(options.Origins), Done: src.finish}
 	// OLE tracks in a nested event loop. Enter it after the input callback
 	// returns, so UI input and frames are never suspended halfway through.
 	postMain(func() {

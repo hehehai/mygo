@@ -64,6 +64,17 @@ type DragOptions struct {
 	// pointer pressed the source element. Returning nil falls back to
 	// Previews, Preview, or a snapshot of the element.
 	PreviewFrom func() ([]image.Image, image.Point)
+	// Origins, when non-empty, are where the previews (Previews' or
+	// PreviewFrom's, in order) start, in the source window's DIPs from
+	// its content's top left (as Element.Bounds reports them): the drag
+	// lifts each from there and gathers them under the pointer, and a
+	// drag given up sends each back there (macOS: AppKit's pile, as
+	// Finder's and Photos' drags; other platforms ignore it). Each
+	// preview keeps its size, centred on its origin. OriginsFrom, when
+	// non-nil, gives them on the main thread as the drag starts, after
+	// PreviewFrom.
+	Origins     []image.Rectangle
+	OriginsFrom func() []image.Rectangle
 	// Done runs on the main thread exactly once, including cancellation,
 	// startup failure and source-window destruction. Delete or remove the
 	// original only after a successful Move; MyGo never deletes files.

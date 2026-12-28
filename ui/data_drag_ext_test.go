@@ -3,6 +3,7 @@ package ui
 import (
 	"image"
 	"image/color"
+	"slices"
 	"testing"
 
 	"github.com/egoist/mygo/internal/platform"
@@ -165,6 +166,43 @@ func TestTesterDraggedPreviewsMultiSelect(t *testing.T) {
 	imgs2, hot2 := tt.DraggedPreviews()
 	if len(imgs2) != 2 || imgs2[0].Bounds().Dx() != 20 || imgs2[1].Bounds().Dx() != 20 || hot2 != (image.Point{X: 10, Y: 5}) {
 		t.Fatalf("scaled DraggedPreviews len=%d b0=%v b1=%v hot=%v", len(imgs2), imgs2[0].Bounds(), imgs2[1].Bounds(), hot2)
+	}
+	tt.FinishDataDrag(transfer.Result{Canceled: true})
+}
+
+// TestDragOrigins: OriginsFrom is asked once the drag starts, after
+// PreviewFrom, and the drag carries its rectangles to the platform.
+func TestDragOrigins(t *testing.T) {
+	var order []string
+	tt := NewTester(func() {
+		Box().
+			Style(style.Width(60), style.Height(60)).
+			DragData(transfer.TextData("lift"), transfer.DragOptions{
+				PreviewFrom: func() ([]image.Image, image.Point) {
+					order = append(order, "previews")
+					return []image.Image{image.NewRGBA(image.Rect(0, 0, 8, 8))}, image.Point{X: 4, Y: 4}
+				},
+				OriginsFrom: func() []image.Rectangle {
+					order = append(order, "origins")
+					return []image.Rectangle{image.Rect(2, 3, 50, 40)}
+				},
+			})
+	}, 120, 120)
+	defer tt.Close()
+	if len(order) != 0 {
+		t.Fatalf("asked before a drag: %v", order)
+	}
+	tt.send(platform.SurfaceEvent{Kind: platform.PointerDown, X: 20, Y: 20})
+	tt.send(platform.SurfaceEvent{Kind: platform.PointerMove, X: 30, Y: 20})
+	d := tt.DataDrag()
+	if d == nil {
+		t.Fatal("no drag")
+	}
+	if want := []image.Rectangle{image.Rect(2, 3, 50, 40)}; !slices.Equal(d.Options.Origins, want) {
+		t.Fatalf("Origins = %v, want %v", d.Options.Origins, want)
+	}
+	if !slices.Equal(order, []string{"previews", "origins"}) {
+		t.Fatalf("order = %v", order)
 	}
 	tt.FinishDataDrag(transfer.Result{Canceled: true})
 }
