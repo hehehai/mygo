@@ -745,18 +745,6 @@ func (e *engine) onBarIn(l *layer, p Point) bool {
 	return id != 0 && e.within(id, l.root)
 }
 
-func (e *engine) needsLayout() bool {
-	if layoutDirty(e.n(e.root)) || len(e.tightDirty) > 0 {
-		return true
-	}
-	for _, l := range e.layers {
-		if l.open && l.root != 0 && layoutDirty(e.n(l.root)) {
-			return true
-		}
-	}
-	return false
-}
-
 // escapeLayer dismisses the topmost layer that Escape closes, and
 // reports whether there was one. A modal layer holds Escape from the
 // layers below it. An inert one (inertTree), as a popover an app still

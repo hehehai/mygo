@@ -52,7 +52,7 @@ func TestSidebarExtendsChoiceAndExpandable(t *testing.T) {
 	if !ok || !info.Expandable || info.Expanded {
 		t.Fatalf("Folder A access info = %+v (ok=%v)", info, ok)
 	}
-	tree := tt.Access()
+	tree := tt.accessTree()
 	var id uint64
 	for _, n := range tree.Nodes {
 		if n.Label == "Folder A" {

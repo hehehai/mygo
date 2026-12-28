@@ -507,8 +507,8 @@ func (el Element) OpenContextMenu(at Point) {
 	if id == 0 {
 		return
 	}
-	if x := el.c.e.ext[id]; x != nil && x.onMenu != nil {
-		x.onMenu(at, false)
+	if x := el.c.e.ext[id]; x != nil && x.more.onMenu != nil {
+		x.more.onMenu(at, false)
 	}
 }
 

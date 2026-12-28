@@ -22,8 +22,6 @@ const (
 	// pointer while at least one Screen.WatchPointer watcher is active.
 	timerPointerWatch = 6
 
-	smSwapButton = 23
-
 	vkLButton  = 0x01
 	vkRButton  = 0x02
 	vkMButton  = 0x04

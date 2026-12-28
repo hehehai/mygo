@@ -248,9 +248,13 @@ func (t *Tester) draggedEvent(suggested transfer.Operation) (*platform.DataDragE
 	if d == nil {
 		return nil, false
 	}
+	ops := d.Options.LocalOperations
+	if ops == transfer.None {
+		ops = d.Options.Operations
+	}
 	offer := transfer.Offer{
 		Formats:    d.Data.Formats(),
-		Operations: d.Options.LocalOperations(),
+		Operations: ops.Allowed(),
 		Suggested:  suggested,
 	}
 	return &platform.DataDragEvent{

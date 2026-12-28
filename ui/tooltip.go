@@ -18,8 +18,6 @@ type tipper interface {
 	pressed()
 	menuAsked()
 	scrolled(id nodeID)
-
-	scrolled()
 	opened(id nodeID)
 	layerOpened(l *layer)
 	keyed(id nodeID)
@@ -502,7 +500,7 @@ func (t *tipState) update() {
 		delay, _ := t.delay(want)
 		if delay == 0 {
 			t.waiting = 0
-			t.show(want, link)
+			t.show(want, link, pointer)
 			return
 		}
 		gen := e.n(want).gen
@@ -511,7 +509,7 @@ func (t *tipState) update() {
 			if t.waiting == want && t.waitLink == link {
 				t.waiting = 0
 				if e.alive(want, gen) {
-					t.show(want, link)
+					t.show(want, link, true)
 				}
 			}
 		})

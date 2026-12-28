@@ -26,7 +26,7 @@ func (e *engine) needsLayout() bool {
 		return true
 	}
 	for _, l := range e.layers {
-		if !l.ghost && l.open {
+		if !l.ghost && l.open && l.root != 0 {
 			r := e.n(l.root)
 			if layoutDirty(r) || r.dirty&(dirtyWindow|dirtyWindow<<16) != 0 {
 				return true

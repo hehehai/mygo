@@ -73,9 +73,9 @@ func TestTesterDraggedDataLocalAndPreviews(t *testing.T) {
 				Style(style.Width(60), style.Height(60), style.Radius(10), style.Background(style.RGB(200, 50, 50))).
 				Drag(payload{ID: "card-1"}).
 				DragData(transfer.TextData("card-1"), transfer.DragOptions{
-					Operations: transfer.Copy,
-					Local:      transfer.Move | transfer.Copy,
-					Done:       func(r transfer.Result) { doneResult = r },
+					Operations:      transfer.Copy,
+					LocalOperations: transfer.Move | transfer.Copy,
+					Done:            func(r transfer.Result) { doneResult = r },
 				})
 			Box().Style(style.Width(80), style.Height(60)).OnDrop(func(p payload, _ Point) {
 				droppedLocal = p
@@ -217,8 +217,8 @@ func TestDropEffect(t *testing.T) {
 				Style(style.Width(60), style.Height(60)).
 				Drag(item{Name: "doc"}).
 				DragData(transfer.TextData("doc"), transfer.DragOptions{
-					Operations: transfer.Copy,
-					Local:      transfer.Move | transfer.Copy,
+					Operations:      transfer.Copy,
+					LocalOperations: transfer.Move | transfer.Copy,
 				})
 			// Folder target: Move by default, Copy when Option suggests Copy.
 			Box().
