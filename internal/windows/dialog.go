@@ -285,7 +285,23 @@ func (d dialogs) ShowSaveDialog(parent platform.Window, o *platform.SaveDialogOp
 	if o.ShowHiddenFiles {
 		opts |= fosForceShowHidden
 	}
-	if ext := setupFileDialog(dlg, dialogOptions(dlg)|opts, o.Title, o.ButtonLabel, o.NameFieldLabel, o.DefaultPath, o.Filters); ext != "" {
+	// A name typed without an extension gets the default name's, else
+	// the first filter's (setupFileDialog's), as "poster" saves poster.png
+	// where Board.png was suggested; with no filters, the default name's
+	// type is the dialog's one (Refto #197).
+	filters := o.Filters
+	name := o.DefaultPath
+	if st, err := os.Stat(name); err == nil && st.IsDir() {
+		name = ""
+	}
+	ext := platform.SaveExtension(name, filters)
+	if ext != "" && len(filters) == 0 {
+		filters = []platform.FileFilter{{Name: strings.ToUpper(ext) + " (*." + ext + ")", Extensions: []string{ext}}}
+	}
+	if e := setupFileDialog(dlg, dialogOptions(dlg)|opts, o.Title, o.ButtonLabel, o.NameFieldLabel, o.DefaultPath, filters); ext == "" {
+		ext = e
+	}
+	if ext != "" {
 		comCall(dlg, fdSetDefaultExtension, uintptr(unsafe.Pointer(u16(ext))))
 	}
 	if failed(comCall(dlg, fdShow, ownerOf(parent))) {
