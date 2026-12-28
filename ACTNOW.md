@@ -9,6 +9,10 @@ Base: upstream `v1.0.0-beta.17` since `v1.0.0-beta.17-actnow.1` (before it, `v1.
     git fetch upstream --tags
     git rebase --onto <new upstream tag> v1.0.0-beta.17 <branch>
 
+## `v1.0.0-beta.17-actnow.4`
+
+- 4.16's patch (Refto #196, below under `v1.0.0-beta.9-actnow.4.16`): a key that types in the focused field is the field's — `engine.key` skips the `OnKey` of its ancestors (on beta.17 the handler is `ext.more.onKey`); `ui.Sidebar` leaves a field inside it its keys; `Tester.TypeKey`. Tests `TestTypingKeys*`. (4.15's `DragOptions.Origins`, Refto #193, has been in this line since actnow.1.)
+
 ## `v1.0.0-beta.17-actnow.3`
 
 - Upstream's sidebar keys now scroll the item they choose into view; a sidebar with entries not built (`SidebarEntry`, ours) leaves that to the app, which builds the rows in view and brings the chosen one there itself: the reveal went to a row's place as last laid out while the app was moving it (Refto's folder tree, `TestFolderTreeKeysOutOfView`). Test `TestSidebarEntryKeysLeaveScroll`.
