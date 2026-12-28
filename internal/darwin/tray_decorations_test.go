@@ -19,9 +19,13 @@ import (
 // nopTrayHandler is a tray's handler that hears nothing.
 type nopTrayHandler struct{}
 
-func (nopTrayHandler) Clicked()           {}
-func (nopTrayHandler) RightClicked()      {}
-func (nopTrayHandler) AppearanceChanged() {}
+func (nopTrayHandler) Clicked()              {}
+func (nopTrayHandler) RightClicked()         {}
+func (nopTrayHandler) AppearanceChanged()    {}
+func (nopTrayHandler) MenuWillOpen()         {}
+func (nopTrayHandler) FileDragOver(bool)     {}
+func (nopTrayHandler) FilesDropped([]string) {}
+func (nopTrayHandler) VisibleChanged(bool)   {}
 
 // TestTrayDecorations: the overlay covers the button's image exactly,
 // pixel for pixel as the button draws it, with no title (the image
