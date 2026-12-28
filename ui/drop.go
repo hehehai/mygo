@@ -164,12 +164,12 @@ type drops struct {
 
 // dropRecord is what an element takes.
 type dropRecord struct {
-	gen      uint32
-	files    func([]string)
-	fileOver func(bool)
-	fileMove func(Point)
-	data     *transfer.DropOptions
-	dataDrop func(transfer.Drop)
+	gen        uint32
+	files      func([]string)
+	fileOver   func(bool)
+	fileMove   func(Point)
+	data       *transfer.DropOptions
+	dataDrop   func(transfer.Drop)
 	dataOver   func(transfer.Offer, bool)
 	values     []valueTaker
 	dropEffect func(v any, o transfer.Offer) transfer.Operation

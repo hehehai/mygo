@@ -958,6 +958,7 @@ func (w *window) takeKeyFromPanel() {
 	}
 	send(w.win, "makeKeyWindow")
 }
+
 // TakeKeyboard makes a panel that takes the keyboard only for text
 // (platform.WindowOptions.KeyboardOnlyForText) the key window, without
 // activating the app, as one of its text inputs is pressed

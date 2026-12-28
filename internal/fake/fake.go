@@ -28,8 +28,8 @@ var ErrNoReply = errors.New("fake: no reply")
 
 // Backend is a fake platform backend.
 type Backend struct {
-	h      platform.AppHandler
-	mainID atomic.Uint64 // set by Init, read from any goroutine
+	h        platform.AppHandler
+	mainID   atomic.Uint64 // set by Init, read from any goroutine
 	signal   chan struct{}
 	wake     chan struct{}
 	quit     chan struct{}
@@ -736,6 +736,7 @@ func (b *Backend) ClickNotificationAction(id, action string) {
 // ContinueActivity reports an activity to continue (a Spotlight result
 // opened, a Handoff), as the platform does (on the main thread).
 func (b *Backend) ContinueActivity(a platform.UserActivity) { b.h.ContinueActivity(a) }
+
 // Window is a fake native window. Scripts evaluated in it are recorded.
 type Window struct {
 	b    *Backend
@@ -1104,15 +1105,19 @@ func (w *Window) IsFullScreen() bool   { w.mu.Lock(); defer w.mu.Unlock(); retur
 func (w *Window) Center()              { w.mu.Lock(); w.centers++; w.mu.Unlock() }
 
 // Centers returns how many times Center was called.
-func (w *Window) Centers() int                    { w.mu.Lock(); defer w.mu.Unlock(); return w.centers }
-func (w *Window) SetOpacity(v float64)            { w.mu.Lock(); w.opacity = v; w.mu.Unlock() }
-func (w *Window) Opacity() float64                { w.mu.Lock(); defer w.mu.Unlock(); return w.opacity }
-func (w *Window) SetHasShadow(bool)               {}
-func (w *Window) HasShadow() bool                 { return true }
-func (w *Window) SetIgnoreMouseEvents(v bool)     { w.mu.Lock(); w.ignoreMouse = v; w.mu.Unlock() }
-func (w *Window) IgnoresMouseEvents() bool        { w.mu.Lock(); defer w.mu.Unlock(); return w.ignoreMouse }
-func (w *Window) SetContentProtection(v bool)     { w.mu.Lock(); w.contentProtection = v; w.mu.Unlock() }
-func (w *Window) ContentProtected() bool          { w.mu.Lock(); defer w.mu.Unlock(); return w.contentProtection }
+func (w *Window) Centers() int                { w.mu.Lock(); defer w.mu.Unlock(); return w.centers }
+func (w *Window) SetOpacity(v float64)        { w.mu.Lock(); w.opacity = v; w.mu.Unlock() }
+func (w *Window) Opacity() float64            { w.mu.Lock(); defer w.mu.Unlock(); return w.opacity }
+func (w *Window) SetHasShadow(bool)           {}
+func (w *Window) HasShadow() bool             { return true }
+func (w *Window) SetIgnoreMouseEvents(v bool) { w.mu.Lock(); w.ignoreMouse = v; w.mu.Unlock() }
+func (w *Window) IgnoresMouseEvents() bool    { w.mu.Lock(); defer w.mu.Unlock(); return w.ignoreMouse }
+func (w *Window) SetContentProtection(v bool) { w.mu.Lock(); w.contentProtection = v; w.mu.Unlock() }
+func (w *Window) ContentProtected() bool {
+	w.mu.Lock()
+	defer w.mu.Unlock()
+	return w.contentProtection
+}
 func (w *Window) SetVibrancy(string)              {}
 func (w *Window) SetVibrancyTint(*platform.Color) {}
 func (w *Window) SetActiveAppearance(v bool)      { w.mu.Lock(); w.active = v; w.mu.Unlock() }

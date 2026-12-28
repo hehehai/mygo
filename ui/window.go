@@ -337,8 +337,8 @@ type windowHost struct {
 	conn *surface.Conn
 	e    *engine
 	// clock is a test's time, time.Now when nil.
-	clock func() time.Time
-	gpu   gpuRenderer
+	clock       func() time.Time
+	gpu         gpuRenderer
 	dragPreview *image.RGBA
 	dragHot     image.Point
 	dragRadius  float64

@@ -49,13 +49,13 @@ type testHost struct {
 	remakes *remakeLog
 	// text is the window's text system, set before it starts, or one of
 	// the Testers' (useTesterText).
-	text   *text.System
-	asked  bool
-	last   *scene.Scene
+	text      *text.System
+	asked     bool
+	last      *scene.Scene
 	cursor    style.CursorShape
 	cursorImg *ImageCursor
 	dragScale float32
-	input  platform.TextInputState
+	input     platform.TextInputState
 	// inputCalls counts the host's setTextInput calls.
 	inputCalls int
 	access     *platform.AccessTree
@@ -117,7 +117,7 @@ func (h *testHost) setTextInput(t platform.TextInputState) {
 	h.inputCalls++
 	h.input = t
 }
-func (h *testHost) takeKeyboard() { h.keyboardTakes++ }
+func (h *testHost) takeKeyboard()       { h.keyboardTakes++ }
 func (h *testHost) heard(said []string) { h.told = append(h.told, said...) }
 func (h *testHost) updateAccessibility(t *platform.AccessTree) {
 	h.access, h.told = t, append(h.told, t.Announcements...)

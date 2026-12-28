@@ -206,15 +206,15 @@ type window struct {
 	menusHaveKeyboard      bool    // a menu loop keeps the keyboard from the page (takeKeyboardForMenus, or a page that came during it)
 	menuKey                menuKey // the letter that opened popupMenuBar
 
-	nav          webViewNavState
-	loading      bool
-	zoom         float64
-	scriptZoom   scriptZoomState // on ARM64, tracks controller zoom and CSS compensation across navigations (abi_arm64.go)
-	muted        bool            // SetAudioMuted, which setUp applies to a web view made later
-	mutePut      time.Time       // when the IsMuted put in flight was made, zero for none
-	devTools     bool
-	calls        map[int]func(string, error)
-	nextCall     int
+	nav        webViewNavState
+	loading    bool
+	zoom       float64
+	scriptZoom scriptZoomState // on ARM64, tracks controller zoom and CSS compensation across navigations (abi_arm64.go)
+	muted      bool            // SetAudioMuted, which setUp applies to a web view made later
+	mutePut    time.Time       // when the IsMuted put in flight was made, zero for none
+	devTools   bool
+	calls      map[int]func(string, error)
+	nextCall   int
 
 	active bool
 	// atePageUp is the mouse button release of an activation press

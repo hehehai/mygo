@@ -365,7 +365,7 @@ const (
 	timerUncloak = 3  // the surface's timer that shows a window still cloaked
 	// timerIMEASCII starts a focused ASCII field in alphanumeric mode.
 	timerIMEASCII    = 6
-	timerPinchEnd    = 7 // one-shot timer ending a synthetic touchpad pinch
+	timerPinchEnd    = 7  // one-shot timer ending a synthetic touchpad pinch
 	userTimerMinimum = 10 // USER_TIMER_MINIMUM, in milliseconds
 
 	isDefault               = 0  // IS_DEFAULT

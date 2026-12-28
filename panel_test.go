@@ -51,6 +51,7 @@ func TestPanelEscape(t *testing.T) {
 		t.Error("Escape did not close the panel")
 	}
 }
+
 // TestPanelKeyboard gives a panel's backend when it takes the keyboard:
 // on a text input alone (KeyboardOnlyForText), or never (not Focusable);
 // and a window that is no panel neither.
