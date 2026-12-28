@@ -163,3 +163,10 @@ Origin: Refto (Act) thread #167 (2026-12-26): every Refto start logged AppKit's 
 Origin: Refto (Act) thread #169 (2026-12-26, live web pages on a board): a page laid out at its card's size inside a posed (scaled, moved) box spilled past the canvas's clip once the card reached the canvas's edge, or was cut where the box had been laid out rather than where it shows.
 
 - **`place` clips a posed web view by the shown clip of its ancestors** (`ui/webview.go`): it used to pose the unposed clip (`clipOf`) with the web view's own pose, which is right only while no ancestor clip cuts the element. It now takes `shownClipOf` (the ancestors' clips where they show) intersected with the posed frame (`TestWebViewScaledClippedWhereItShows`: inside, past the right edge, and laid out outside but moved inside the clip). `TestWebViewPlacement` (unposed, H 249.31 vs 249) fails on mac-mini with and without this change.
+
+### `v1.0.0-beta.9-actnow.4.15` (A Data Drag Lifts Its Previews From Where They Show)
+
+Origin: Refto (Act) thread #193 (2026-12-28, the notch shelf's drag out, after the user's recording of Photos): Photos' (and Finder's) multi-item drag lifts each picture from its own cell and gathers them under the pointer as a pile; a drag given up sends each back to its cell. MyGo started every item at the pointer, so neither could be done.
+
+- **`transfer.DragOptions.Origins` / `OriginsFrom`** (`transfer/drag.go`, `ui/dragdrop.go`, `drag.go`, `internal/platform/drag.go`): where each preview starts, in the source window's DIPs (as `Element.Bounds`); `OriginsFrom` is asked on the main thread as the drag starts, after `PreviewFrom` (`TestDragOrigins`). Each preview keeps its size, centred on its origin.
+- **macOS: items start at their origins and the session's `draggingFormation` is `NSDraggingFormationPile`** (`internal/darwin/surface_drag.go`): AppKit animates them to a pile under the pointer (its count badge as before), and `animatesToStartingPositionsOnCancelOrFail` now sends each back to its origin. Without `Origins` nothing changes. Other platforms ignore it.

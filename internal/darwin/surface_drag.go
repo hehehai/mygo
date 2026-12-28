@@ -303,6 +303,11 @@ func (s *surface) startDraggingItems(r *platform.DragRequest, promises []id) {
 				off = float64(min(n, 4) * step)
 			}
 			frame := NSRect{Origin: NSPoint{x - float64(r.HotX) + off, y - float64(r.HotY) + off}, Size: sz}
+			if len(r.Origins) > 0 {
+				// Lifted from where it shows: the pile gathers it under
+				// the pointer (draggingFormation below).
+				frame.Origin = dragOrigin(r.Origins[min(n, len(r.Origins)-1)], sz)
+			}
 			msgDraggingFrame(di, sel("setDraggingFrame:contents:"), frame, itemImg)
 			dragging[n] = di
 		}
@@ -314,7 +319,22 @@ func (s *surface) startDraggingItems(r *platform.DragRequest, promises []id) {
 			return
 		}
 		send(src.session, "setAnimatesToStartingPositionsOnCancelOrFail:", 1)
+		if len(r.Origins) > 0 {
+			send(src.session, "setDraggingFormation:", nsDraggingFormationPile)
+		}
 	})
+}
+
+// nsDraggingFormationPile gathers a drag's items under the pointer as a
+// pile, each moving there from where it started (Finder's, Photos').
+const nsDraggingFormationPile = 2
+
+// dragOrigin is where an item of size sz starts, centred on origin (the
+// surface's DIPs, top left, as its view is flipped).
+func dragOrigin(origin image.Rectangle, sz NSSize) NSPoint {
+	cx := float64(origin.Min.X+origin.Max.X) / 2
+	cy := float64(origin.Min.Y+origin.Max.Y) / 2
+	return NSPoint{cx - sz.Width/2, cy - sz.Height/2}
 }
 
 // SetDataDragPreview shows preview for every item of the drag the surface

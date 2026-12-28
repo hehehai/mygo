@@ -373,6 +373,9 @@ func (d *dragger) move(p Point) bool {
 			options.Hotspot = hot
 		}
 	}
+	if options.OriginsFrom != nil {
+		e.handle(func() { options.Origins = options.OriginsFrom() })
+	}
 	if options.Preview == nil && len(options.Previews) > 0 {
 		options.Preview = options.Previews[0]
 	}

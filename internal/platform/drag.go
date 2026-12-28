@@ -1,6 +1,10 @@
 package platform
 
-import "github.com/egoist/mygo/transfer"
+import (
+	"image"
+
+	"github.com/egoist/mygo/transfer"
+)
 
 // DragSessionFormat carries an unguessable, process-local registry key.
 // It never contains a pointer. Only the core resolves it while a drag lives.
@@ -26,7 +30,10 @@ type DragRequest struct {
 	// Previews, when non-empty, supplies distinct preview images for the
 	// first items of a multi-item drag (index 0 is the primary item).
 	Previews []DragPreview
-	Done     func(transfer.Result)
+	// Origins are where the previews start, in the surface's DIPs
+	// (transfer.DragOptions.Origins): none, at the pointer.
+	Origins []image.Rectangle
+	Done    func(transfer.Result)
 }
 
 // OperationsFor is what the drag offers a destination of this process
