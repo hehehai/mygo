@@ -134,8 +134,10 @@ func TestIdleStyleDispatch(t *testing.T) {
 	width.Set(7)
 	run = one()
 	b.Close()
+	// Closing lets go of the window's styles (engine.close); the task
+	// left behind then does nothing.
 	run()
-	if !s.due() {
+	if b.e.idle.fresh != nil || b.e.styles.grown != 0 {
 		t.Fatal("collected a closed window")
 	}
 }

@@ -823,6 +823,11 @@ func (e *engine) retire(id nodeID) {
 		e.tidyChecked = true
 		e.askTidy()
 	}
+	if len(e.retired)-e.idle.checked >= styleSweepAt {
+		// Frames held while the window shows, which no tidy frees:
+		// an idle turn recycles what nothing can see (style_idle.go).
+		e.postMaintenance()
+	}
 }
 
 // tidyHost is a host that has the engine tidy (engine.tidy) soon, on
@@ -863,10 +868,6 @@ func (e *engine) tidy() {
 	e.recycle()
 	clear(e.freeExt)
 	e.freeExt = nil
-
-	if len(e.retired)-e.idle.checked >= styleSweepAt {
-		e.postMaintenance()
-	}
 }
 
 // recycle frees the nodes retired.
