@@ -9,6 +9,10 @@ Base: upstream `v1.0.0-beta.17` since `v1.0.0-beta.17-actnow.1` (before it, `v1.
     git fetch upstream --tags
     git rebase --onto <new upstream tag> v1.0.0-beta.17 <branch>
 
+## Unreleased (after `v1.0.0-beta.17-actnow.5`; tests only, no tag)
+
+- Refto #203: a drawn menu scrolled to an item as it opens (`ScrollIntoView` asked as the item's content is made, or in its first frames) paints its rows where they scrolled — Refto's #182 workaround (asking again in 12 frames with `Repaint`) was for beta.9-actnow.4.14 and is not needed on beta.17. Test: `TestMenuScrolledAsItOpensPaints` (each frame's incremental render equals a whole one; a full repaint changes nothing).
+
 ## `v1.0.0-beta.17-actnow.5`
 
 Origin: Refto (Act) thread #197 (2026-12-28, the Windows smoke test on the Win11 ARM64 VM): on a board, Ctrl+A, Ctrl+C and Ctrl+V did nothing (the context menu's Paste, Delete, Ctrl+Z and Ctrl+G worked), and exporting a board as "poster", typed over the suggested "画板 2.png", saved a file with no extension. (Made first on the 4.x line as `v1.0.0-beta.9-actnow.4.17`, `c5d858ef7` and `c1f38b019`, which Refto never shipped.)
