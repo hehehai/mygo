@@ -19,6 +19,8 @@ Origin: Refto (Act) thread #215 (2026-12-29, the whole app in Japanese, Spanish 
   - `go generate ./internal/l10n` wrote their `locale_gen.go`, `internal/l10n/languages_gen.go` and the Windows installer's imports (`cmd/mygo/locales_gen.go`); nothing else changed.
 - **`Tester.TruncatedTexts`** (`ui/tester.go`): the texts the last frame drew cut (`truncatedDrawn`), in tree order, skipping hidden and exiting nodes, so that Refto's screenshot tests can find strings too long in a language. Test: `TestTesterTruncatedTexts`.
 
+Tests on mac-mini: `./internal/l10n/...` (its catalog test imports the new locales), `./i18n`, `./cmd/mygo`, `.` and `./ui` (`Locale|Lang|L10n|Message|TestTester`) pass.
+
 ## `v1.0.0-beta.17-actnow.6`
 
 Origin: Refto (Act) thread #208 (2026-12-29, annotating a video in its detail page): over a video playing in a placed web view, Refto's annotation mode sets a pin cursor on the content that covers the page; at the first mouse move the cursor turned into the arrow and stayed (or flickered between the two each move). In a 60 fps ScreenCaptureKit recording on mac-mini (macOS 26.5.1) the pin cursor lasted one frame after each scripted move.
