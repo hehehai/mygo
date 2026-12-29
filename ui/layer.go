@@ -481,13 +481,27 @@ func (e *engine) layoutLayer(l *layer) {
 		if side == SideTop {
 			room = above
 		}
-		h = min(h, max(room, 0))
-		y = a.Y + a.H + gap
-		if side == SideTop {
-			y = a.Y - gap - h
+		point := l.anchor == 0 && a.W == 0
+		if point && h > room {
+			// At a point, as a context menu, with room on neither side:
+			// moved into the window, its far edge at the window's, as
+			// the system's menus are, rather than cut to the room below
+			// or above the point and scrolled, and cut only where the
+			// window is lower than the menu (#210).
+			h = min(h, max(e.height-2*margin, 0))
+			y = max(e.height-margin-h, margin)
+			if side == SideTop {
+				y = margin
+			}
+		} else {
+			h = min(h, max(room, 0))
+			y = a.Y + a.H + gap
+			if side == SideTop {
+				y = a.Y - gap - h
+			}
 		}
 		x = along(a.X, a.W, w, e.layerWidth(l), rtl)
-		if l.anchor == 0 && a.W == 0 {
+		if point {
 			// At a point, as a context menu: after it, or before it
 			// right to left, and on the other side where the window has
 			// no room, as the system's menus open.

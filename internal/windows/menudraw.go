@@ -1192,8 +1192,17 @@ func menuProc(hwnd, m, wp, lp uintptr) uintptr {
 		return r
 	}
 	switch uint32(m) {
-	case wmWindowPosChanging, wmEraseBkgnd, wmPaint, wmPrintClient:
+	case wmWindowPosChanging, wmEraseBkgnd, wmPrintClient:
 		b.dressMenu(hwnd, mw)
+	case wmPaint, wmTimer:
+		// A menu taller than the screen scrolls on a timer, and by
+		// keys, and Windows draws its classic arrows in the frame as it
+		// does, outside WM_NCPAINT: the items scrolled in paint after,
+		// and the arrows are painted again over Windows' (#210).
+		b.dressMenu(hwnd, mw)
+		r := call()
+		b.repaintMenuArrows(hwnd, mw)
+		return r
 	case wmWindowPosChanged:
 		// Shown, framed active again, as Firefox frames its popups once
 		// they show.
@@ -1223,6 +1232,7 @@ func menuProc(hwnd, m, wp, lp uintptr) uintptr {
 		if b.dressMenu(hwnd, mw); mw.glass || mw.border != 0 {
 			dc, _, _ := procGetWindowDC.Call(hwnd)
 			paintMenuBorder(hwnd, dc, mw)
+			b.paintMenuArrows(hwnd, dc, mw)
 			procReleaseDC.Call(hwnd, dc)
 			return 0
 		}
@@ -1231,6 +1241,7 @@ func menuProc(hwnd, m, wp, lp uintptr) uintptr {
 		r := call()
 		if (mw.glass || mw.border != 0) && lp&prfNonClient != 0 {
 			paintMenuBorder(hwnd, wp, mw)
+			b.paintMenuArrows(hwnd, wp, mw)
 		}
 		return r
 	case wmKeyDown, wmKeyUp, wmSysKeyDown, wmSysKeyUp:
@@ -1352,18 +1363,11 @@ func paintMenuBorder(hwnd, dc uintptr, mw *menuWindow) {
 	if dc == 0 {
 		return
 	}
-	var win, client rect
+	client, _ := menuInside(hwnd)
+	var win rect
 	procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&win)))
-	procGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&client)))
-	var origin point
-	procClientToScreen.Call(hwnd, uintptr(unsafe.Pointer(&origin)))
-	x, y := origin.X-win.Left, origin.Y-win.Top
-	if windowLong(hwnd, gwlExStyle)&wsExLayoutRTL != 0 {
-		// A mirrored window's DC counts from its right edge.
-		x = win.Right - origin.X
-	}
 	saved, _, _ := procSaveDC.Call(dc)
-	procExcludeClipRect.Call(dc, uintptr(x), uintptr(y), uintptr(x+client.Right), uintptr(y+client.Bottom))
+	procExcludeClipRect.Call(dc, uintptr(client.Left), uintptr(client.Top), uintptr(client.Right), uintptr(client.Bottom))
 	all := rect{0, 0, win.Right - win.Left, win.Bottom - win.Top}
 	switch {
 	case mw.glass:
@@ -1372,6 +1376,82 @@ func paintMenuBorder(hwnd, dc uintptr, mw *menuWindow) {
 		procFillRect.Call(dc, uintptr(unsafe.Pointer(&all)), mw.border)
 	}
 	procRestoreDC.Call(dc, saved)
+}
+
+// menuInside returns the client area of a menu's window, its items, in
+// the window's coordinates, and, where the menu is taller than the screen
+// and scrolls, the bands above and below it where Windows has the arrows
+// scrolling it: in the frame, between the border and the items, as tall
+// as the frame is thicker there than at the sides.
+func menuInside(hwnd uintptr) (client rect, arrows []rect) {
+	var win, c rect
+	procGetWindowRect.Call(hwnd, uintptr(unsafe.Pointer(&win)))
+	procGetClientRect.Call(hwnd, uintptr(unsafe.Pointer(&c)))
+	var origin point
+	procClientToScreen.Call(hwnd, uintptr(unsafe.Pointer(&origin)))
+	x, y := origin.X-win.Left, origin.Y-win.Top
+	if windowLong(hwnd, gwlExStyle)&wsExLayoutRTL != 0 {
+		// A mirrored window's DC counts from its right edge.
+		x = win.Right - origin.X
+	}
+	client = rect{x, y, x + c.Right, y + c.Bottom}
+	if h := win.Bottom - win.Top; y > x && h-x > client.Bottom {
+		arrows = []rect{{x, x, client.Right, y}, {x, client.Bottom, client.Right, h - x}}
+	}
+	return client, arrows
+}
+
+// repaintMenuArrows paints the frame of a menu's window again, with the
+// arrows of a menu taller than the screen (paintMenuArrows), if it has
+// them.
+func (b *Backend) repaintMenuArrows(hwnd uintptr, mw *menuWindow) {
+	if !mw.glass && mw.border == 0 {
+		return
+	}
+	if _, arrows := menuInside(hwnd); len(arrows) == 0 {
+		return
+	}
+	dc, _, _ := procGetWindowDC.Call(hwnd)
+	paintMenuBorder(hwnd, dc, mw)
+	b.paintMenuArrows(hwnd, dc, mw)
+	procReleaseDC.Call(hwnd, dc)
+}
+
+// The glyphs of the arrows scrolling a menu taller than the screen.
+const (
+	glyphChevronUp   = 0xE971 // ChevronUpMed
+	glyphChevronDown = 0xE972 // ChevronDownMed
+)
+
+// paintMenuArrows paints the arrows of a menu taller than the screen, in
+// dc, a DC of its whole window, over its background, as WinUI's scrolling
+// menus show them: Windows draws its classic ones in the frame, which
+// paintMenuBorder paints over (#210).
+func (b *Backend) paintMenuArrows(hwnd, dc uintptr, mw *menuWindow) {
+	_, arrows := menuInside(hwnd)
+	if dc == 0 || len(arrows) == 0 {
+		return
+	}
+	dpi := b.menuDPI(hwnd)
+	p := b.menuPalette()
+	fill := itemFill{back: p.back, alpha: 1}
+	if mw.glass {
+		fill = itemFill{alpha: 1, glass: true, veil: p.veil}
+	}
+	glyphs := b.menuFace(dpi).glyphs
+	for i, r := range arrows {
+		g := uint16(glyphChevronUp)
+		if i == 1 {
+			g = glyphChevronDown
+		}
+		paintItem(dc, r, fill, nil, 0, func(img *bitmap, r rect) {
+			old, _, _ := procSelectObject.Call(img.dc, glyphs)
+			defer procSelectObject.Call(img.dc, old)
+			procSetBkMode.Call(img.dc, 1) // TRANSPARENT
+			procSetTextColor.Call(img.dc, uintptr(p.secondary))
+			procDrawTextW.Call(img.dc, uintptr(unsafe.Pointer(&g)), 1, uintptr(unsafe.Pointer(&r)), dtCenter|dtVCenter|dtSingleLine|dtNoPrefix)
+		})
+	}
 }
 
 // fillTint paints a rectangle of dc with a color at its opacity, for a menu

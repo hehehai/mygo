@@ -166,6 +166,42 @@ func TestPopoverMenuFlipsAtTheWindowsEdges(t *testing.T) {
 	}
 }
 
+// TestPopoverMenuMovesIntoTheWindow: a menu with room neither below the
+// pointer nor above it, in a window taller than it, moves up until its
+// bottom is at the window's, all its items showing, rather than cut to
+// the room below the pointer (#210); in a window lower than it, it
+// fills the window's height.
+func TestPopoverMenuMovesIntoTheWindow(t *testing.T) {
+	view := func() {
+		Column().Style(style.Width(style.Fill), style.Height(style.Fill)).Children(func() {
+			Text("Report.pdf")
+		}).PopoverMenu(func(m *Menu) {
+			for i := range 8 {
+				m.Item(fmt.Sprintf("Item %d", i+1))
+			}
+		})
+	}
+	tt := NewTester(view, 400, 330)
+	tt.RightClickAt(Point{100, 120})
+	first, last := box(t, tt, "Item 1"), box(t, tt, "Item 8")
+	if h := last.Y + last.H - first.Y; h < 330/2 || h > 330-20 {
+		t.Fatalf("the menu's items span %v, not more than the room above or below y 120 and less than the window's 330", h)
+	}
+	if last.Y+last.H > 330 || first.Y < 0 {
+		t.Errorf("Item 1 at %+v and Item 8 at %+v: not all in the window", first, last)
+	}
+	if last.Y+last.H < 330-24 {
+		t.Errorf("Item 8 at %+v: the menu's bottom is not at the window's", last)
+	}
+
+	tt = NewTester(view, 400, 120)
+	tt.RightClickAt(Point{100, 60})
+	first = box(t, tt, "Item 1")
+	if first.Y < 0 || first.Y > 24 {
+		t.Errorf("in a window lower than the menu, Item 1 at %+v is not at its top", first)
+	}
+}
+
 // TestPopoverMenuRightToLeftKeys: right to left, Left opens a submenu,
 // which opens on the left, and Right closes it.
 func TestPopoverMenuRightToLeftKeys(t *testing.T) {
