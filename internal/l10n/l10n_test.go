@@ -13,8 +13,12 @@ import (
 	. "github.com/egoist/mygo/internal/l10n"
 
 	// The translations, which apps import for the languages they ship.
+	_ "github.com/egoist/mygo/locales/de"
 	_ "github.com/egoist/mygo/locales/es"
+	_ "github.com/egoist/mygo/locales/fr"
 	_ "github.com/egoist/mygo/locales/ja"
+	_ "github.com/egoist/mygo/locales/ko"
+	_ "github.com/egoist/mygo/locales/pt"
 	_ "github.com/egoist/mygo/locales/pt-PT"
 	_ "github.com/egoist/mygo/locales/zh-Hans"
 	_ "github.com/egoist/mygo/locales/zh-Hant"
@@ -92,7 +96,12 @@ func TestMessages(t *testing.T) {
 		{In("es").UnmodifiedLines(4), "4 líneas sin modificar"},
 		{In("zh-TW").Undo(), "復原"},
 		{In("zh-HK").MenuOpenRecent(), "打開最近使用過的檔案"},
-		{In("de").Undo(), "Undo"},
+		{In("it").Undo(), "Undo"},
+		{In("de").Undo(), "Widerrufen"},
+		{In("de-AT").Save(), "Speichern"},
+		{In("fr-CA").Undo(), "Annuler"},
+		{In("ko").Save(), "저장"},
+		{In("pt-BR").Save(), "Salvar"},
 		{In("pt-PT").Save(), "Guardar"},
 		{In("pt-AO").Save(), "Guardar"},
 		{In("pt-PT").UnmodifiedLines(0), "0 linhas não modificadas"},
