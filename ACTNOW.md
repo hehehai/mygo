@@ -9,6 +9,16 @@ Base: upstream `v1.0.0-beta.17` since `v1.0.0-beta.17-actnow.1` (before it, `v1.
     git fetch upstream --tags
     git rebase --onto <new upstream tag> v1.0.0-beta.17 <branch>
 
+## Branch `pi/mygo-beta17-i18n-langs` (on `v1.0.0-beta.17-actnow.6`, not tagged yet)
+
+Origin: Refto (Act) thread #215 (2026-12-29, the whole app in Japanese, Spanish (Latin America), Korean, French, Brazilian Portuguese and German): MyGo's own strings (controls, menus, dialogs, the Windows installer) had no Korean, French, German or Brazilian Portuguese, so Refto in those languages showed them in English.
+
+- **MyGo's own strings in Korean, French, German and Brazilian Portuguese** (`locales/ko`, `locales/fr`, `locales/de`, `locales/pt`; `pt` is CLDR's Brazilian default, beside upstream's `pt-PT`):
+  - All 238 messages of `internal/l10n/messages/en.json`, with the same placeholders and plural/select forms (`many` too for fr and pt).
+  - Wording follows macOS's own in each language (menus as Apple names them, e.g. de "Widerrufen/Einsetzen/Ablage/Im Dock ablegen", fr "Rétablir/Présentation/Placer dans le Dock", ko "오려두기/실행 복귀/대치", pt-BR "Recortar/Salvar/Encerrar" in Apple's title case). German says du, French vous with narrow spacing before `?`/`:` and « », Korean is 해요체 in sentences and nouns in menus.
+  - `go generate ./internal/l10n` wrote their `locale_gen.go`, `internal/l10n/languages_gen.go` and the Windows installer's imports (`cmd/mygo/locales_gen.go`); nothing else changed.
+- **`Tester.TruncatedTexts`** (`ui/tester.go`): the texts the last frame drew cut (`truncatedDrawn`), in tree order, skipping hidden and exiting nodes, so that Refto's screenshot tests can find strings too long in a language. Test: `TestTesterTruncatedTexts`.
+
 ## `v1.0.0-beta.17-actnow.6`
 
 Origin: Refto (Act) thread #208 (2026-12-29, annotating a video in its detail page): over a video playing in a placed web view, Refto's annotation mode sets a pin cursor on the content that covers the page; at the first mouse move the cursor turned into the arrow and stayed (or flickered between the two each move). In a 60 fps ScreenCaptureKit recording on mac-mini (macOS 26.5.1) the pin cursor lasted one frame after each scripted move.

@@ -1043,6 +1043,34 @@ func (t *Tester) Close() {
 	t.h.damage = nil
 }
 
+// TruncatedTexts returns the texts the last frame drew cut, with an
+// ellipsis or past their room, in tree order: a text node's own text, as
+// Texts lists it, for the texts of a window whose strings may be too long
+// for it, as those of a language a test checks. A text not yet drawn is
+// none of them.
+func (t *Tester) TruncatedTexts() []string {
+	var out []string
+	e := t.e
+	var walk func(nodeID)
+	walk = func(id nodeID) {
+		n := e.n(id)
+		if n.flags&(flagHidden|flagExiting) != 0 {
+			return
+		}
+		if n.kind == kindText && e.truncatedDrawn(id) {
+			out = append(out, e.texts[id])
+		}
+		for c := n.first; c != 0; c = e.n(c).next {
+			walk(c)
+		}
+	}
+	walk(e.root)
+	for _, l := range e.layers {
+		walk(l.root)
+	}
+	return out
+}
+
 // Texts returns the texts the window shows and the labels of its
 // elements (Element.Label), in tree order, an element's label before
 // what it shows. A label naming an element by what it shows, as a
