@@ -3934,4 +3934,5 @@ func registerWebViewClass() {
 	}...)
 	registerUnderlayViewClass() // webview_underlay.go
 	classDef("MyGoWebView", "WKWebView", nil, methods)
+	patchTrackingObserver() // webview_tracking.go
 }

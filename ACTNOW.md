@@ -9,9 +9,17 @@ Base: upstream `v1.0.0-beta.17` since `v1.0.0-beta.17-actnow.1` (before it, `v1.
     git fetch upstream --tags
     git rebase --onto <new upstream tag> v1.0.0-beta.17 <branch>
 
-## Unreleased (after `v1.0.0-beta.17-actnow.5`; tests only, no tag)
+## `v1.0.0-beta.17-actnow.6`
 
-- Refto #203: a drawn menu scrolled to an item as it opens (`ScrollIntoView` asked as the item's content is made, or in its first frames) paints its rows where they scrolled — Refto's #182 workaround (asking again in 12 frames with `Repaint`) was for beta.9-actnow.4.14 and is not needed on beta.17. Test: `TestMenuScrolledAsItOpensPaints` (each frame's incremental render equals a whole one; a full repaint changes nothing).
+Origin: Refto (Act) thread #208 (2026-12-29, annotating a video in its detail page): over a video playing in a placed web view, Refto's annotation mode sets a pin cursor on the content that covers the page; at the first mouse move the cursor turned into the arrow and stayed (or flickered between the two each move). In a 60 fps ScreenCaptureKit recording on mac-mini (macOS 26.5.1) the pin cursor lasted one frame after each scripted move.
+
+- **Where the content covers a placed web view, WebKit's mouse tracking no longer hears the mouse** (`internal/darwin/webview_tracking.go`, called from `registerWebViewClass`):
+  - Cause: a WKWebView's tracking areas are owned by a `WKMouseTrackingObserver`, not the view (seen on macOS 26.5.1: two areas owned by the observer, options 551 and 577, and one by the view). AppKit sends their `mouseMoved:`, `mouseEntered:` and `cursorUpdate:` to the observer, which passes them to the page without going through `MyGoWebView`'s overrides (which already drop them where covered, `webview.go`). So the page set its own cursor under the content.
+  - Fix: once WebKit is open, those of the three methods `WKMouseTrackingObserver` defines itself (on macOS 26.5 `mouseMoved:` and `mouseEntered:`; an inherited one is left alone) are replaced (`method_setImplementation`) by ones that drop the event where the content covers every web view under the pointer (`surface.webViewAt` is nil while a placed web view's clip holds the point), telling such a page once that the pointer left it; elsewhere, or with no surface, they call WebKit's own. `mouseExited:` is left as it is. Where WebKit has no such class nothing changes.
+  - Test: `TestTrackingObserverPatched` (with WebKit loaded, `mouseMoved:` is replaced; no event is not covered).
+  - Verified in Refto: a 60 fps recording of the annotation mode over a playing video (the pin cursor stays through moves and at rest), and the pages of a post and of a web page in Refto's detail view keep their link hand and text I-beam.
+
+- Also in this tag (a test only): Refto #203: a drawn menu scrolled to an item as it opens (`ScrollIntoView` asked as the item's content is made, or in its first frames) paints its rows where they scrolled — Refto's #182 workaround (asking again in 12 frames with `Repaint`) was for beta.9-actnow.4.14 and is not needed on beta.17. Test: `TestMenuScrolledAsItOpensPaints` (each frame's incremental render equals a whole one; a full repaint changes nothing).
 
 ## `v1.0.0-beta.17-actnow.5`
 
