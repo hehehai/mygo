@@ -9,6 +9,21 @@ Base: upstream `v1.0.0-beta.17` since `v1.0.0-beta.17-actnow.1` (before it, `v1.
     git fetch upstream --tags
     git rebase --onto <new upstream tag> v1.0.0-beta.17 <branch>
 
+## `v1.0.0-beta.17-actnow.8`
+
+Origin: Refto (Act) thread #210 (2026-12-30, the beta.24 smoke test on the Win11 ARM64 VM, 1439×931 at 96 DPI): right-clicking an item in the upper part of Refto's grid opened its menu (about 24 items, 710 DIPs, in a window 880 high) cut off at the window's bottom; "Ask AI", "More", "Archive" and "Delete" were reachable only with the keys, behind a thin scroll bar. Refto draws its menus in the window on Windows (`SetMenuPresentation(PopoverMenus)`); right-clicking lower down, the menu flipped above and showed whole.
+
+- **A context menu with room neither below the pointer nor above it moves into the window** (`ui/layer.go` `layoutLayer`):
+  - Cause: a layer placed at a point (a context menu: no anchor, zero width) went below the pointer, or above where there was more room, and was cut to the room on that side, scrolling, even where the window was higher than the menu.
+  - Fix: where the menu is higher than the room on the side it goes to, it is moved into the window, as the system's menus are: below, its bottom at the window's (less the margin); above, its top at the window's. It is cut, and scrolls, only where the window is lower than the menu. Menus by a button (anchored) are as they were.
+  - Test: `TestPopoverMenuMovesIntoTheWindow` (8 items in a window 330 high, right-clicked at y 120: all of it in the window, its bottom at the window's; in a window 120 high it fills it from the top). Refto: `TestItemMenuMovesIntoTheWindow` (`internal/apptest/browser`), which fails on actnow.7.
+- **A Win32 menu taller than the screen shows its scroll arrows** (`internal/windows/menudraw.go` `menuInside`, `paintMenuArrows`, `repaintMenuArrows`):
+  - Cause: Windows puts the arrows of a scrolling menu in its window's frame, above and below the items (the window 910 high, its client 866, for 60 items on the VM). MyGo's `WM_NCPAINT` painted the whole frame in the menu's background and returned, so the arrows never showed: the menu looked cut off, with blank bands at the top and bottom.
+  - Fix: MyGo paints the arrows itself in those bands, in WinUI's look: Segoe Fluent Icons' ChevronUpMed/ChevronDownMed in the secondary text color, over the menu's background (or the veil, with the material). Windows also draws its classic grey bands and triangles outside `WM_NCPAINT`, when the menu scrolls (a held arrow, the keys) and when the pointer goes over an arrow, so the frame is painted again after `WM_PAINT`, `WM_TIMER` and `MN_SELECTITEM`.
+  - Verified on the VM with a repro program (60 items, light and dark): the arrows show; holding the down arrow and pressing Down scroll the menu with the chevrons kept, and the pointer over an arrow leaves no grey triangle. As in Windows' own menus (checked against a WinForms `ContextMenu` there), resting the pointer on an arrow without pressing and the mouse wheel do not scroll a Win32 menu.
+
+Tests on mac-mini: `./ui` passes, but for the known `TestWebViewPlacement` (0.31 px); `GOOS=windows GOARCH=arm64 go vet ./internal/windows/`.
+
 ## `v1.0.0-beta.17-actnow.7`
 
 Origin: Refto (Act) thread #215 (2026-12-29, the whole app in Japanese, Spanish (Latin America), Korean, French, Brazilian Portuguese and German): MyGo's own strings (controls, menus, dialogs, the Windows installer) had no Korean, French, German or Brazilian Portuguese, so Refto in those languages showed them in English.

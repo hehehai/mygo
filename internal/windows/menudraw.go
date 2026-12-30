@@ -1194,11 +1194,12 @@ func menuProc(hwnd, m, wp, lp uintptr) uintptr {
 	switch uint32(m) {
 	case wmWindowPosChanging, wmEraseBkgnd, wmPrintClient:
 		b.dressMenu(hwnd, mw)
-	case wmPaint, wmTimer:
-		// A menu taller than the screen scrolls on a timer, and by
-		// keys, and Windows draws its classic arrows in the frame as it
-		// does, outside WM_NCPAINT: the items scrolled in paint after,
-		// and the arrows are painted again over Windows' (#210).
+	case wmPaint, wmTimer, mnSelectItem:
+		// A menu taller than the screen scrolls on a timer, as an arrow
+		// is held, and by keys, and Windows draws its classic arrows in
+		// the frame as it does, and as the pointer goes over one,
+		// outside WM_NCPAINT: the items scrolled in paint after, and the
+		// arrows are painted again over Windows' (#210).
 		b.dressMenu(hwnd, mw)
 		r := call()
 		b.repaintMenuArrows(hwnd, mw)
@@ -1416,6 +1417,10 @@ func (b *Backend) repaintMenuArrows(hwnd uintptr, mw *menuWindow) {
 	b.paintMenuArrows(hwnd, dc, mw)
 	procReleaseDC.Call(hwnd, dc)
 }
+
+// mnSelectItem is the message a menu's window gets as an item, or one of
+// its scroll arrows, is highlighted (MN_SELECTITEM, undocumented).
+const mnSelectItem = 0x01E5
 
 // The glyphs of the arrows scrolling a menu taller than the screen.
 const (
