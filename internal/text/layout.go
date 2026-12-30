@@ -1860,7 +1860,13 @@ func unwrappedParams(p Params) Params {
 }
 
 // The memory estimate includes text, shaped glyphs and room for lazy caret
-// geometry. A count limit also bounds the map for many very short labels.
+// geometry. A count limit also bounds the map for many very short labels:
+// above the blocks a long document lays out at once (a heading and a
+// paragraph each, wrapped and at their widest), as the bytes do first: at
+// 2,048 a document of 1,200 blocks, laid out again in their order, found
+// none of them kept (each pushed out just before its turn) and shaped
+// them all again each time it was built (Refto #210: 118 ms on mac-mini,
+// 7 ms kept).
 // A layout above maxLayoutBytes is kept, up to maxLargeLayoutBytes, only
 // within the live budget beside the layouts recent frames used.
 const (
@@ -1868,7 +1874,7 @@ const (
 	maxLiveLayoutBytes  = 64 << 20
 	maxLayoutBytes      = 8 << 20
 	maxLargeLayoutBytes = maxLiveLayoutBytes / 2
-	maxLayouts          = 2048
+	maxLayouts          = 16384
 )
 
 // roomBesideLive tells whether n more bytes fit within the live budget by
