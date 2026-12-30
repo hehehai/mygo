@@ -462,6 +462,9 @@ func (e *engine) shape(id nodeID, width float32) *text.Layout {
 			canOwn = false
 		}
 	}
+	if e.takeShaped(id, &p, width, tsGen, ts.color, plain) { // texthandoff.go: as a node it replaces shaped it
+		return tc.l
+	}
 	sameKey := tc.l != nil && sameTextKey(&tc.l.Params, &p)
 	if canOwn && tc.l != nil && (tc.owned || tc.l.Params.Text != p.Text || (sameKey && tc.l.Params.Width != p.Width && p.Width > 0 && !p.NoWrap)) {
 		// Changing text or repeatedly rewrapping paragraph: switch this node
@@ -511,6 +514,9 @@ func (e *engine) textWidest(id nodeID) float32 {
 	key := widestWord{text: p.Text, spans: p.Spans, style: p.Style, breakAll: p.BreakAll}
 	if m, ok := e.widest[id]; ok && m.text == key.text && m.spans == key.spans && m.style == key.style && m.breakAll == key.breakAll {
 		return m.w
+	}
+	if w, ok := e.takeWidest(id, key); ok { // texthandoff.go: found for a node it replaces
+		return w
 	}
 	p.NoBreakWords, p.Balance, p.Pretty = true, false, false
 	tc := &e.tcache[id]

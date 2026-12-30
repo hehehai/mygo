@@ -761,6 +761,9 @@ func (e *engine) retire(id nodeID) {
 	}
 	n := e.n(id)
 	n.flags |= flagRemoved
+	if n.kind == kindText {
+		e.handOff(id) // texthandoff.go: what it shaped, for a new one of the same text
+	}
 	if len(e.barFlashes) > 0 {
 		e.clearBarFlash(id)
 	}
@@ -875,6 +878,7 @@ func (e *engine) recycle() {
 	e.tidyChecked = false
 	e.recycleRetired(e.retired)
 	e.retired = e.retired[:0]
+	clear(e.handoff) // texthandoff.go: those retired are free
 }
 
 // recycleRetired frees the nodes ids, retired (all of them, or those a

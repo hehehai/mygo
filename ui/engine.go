@@ -159,6 +159,10 @@ type engine struct {
 	floors    []float32
 	widest    map[nodeID]widestWord
 	altHeight map[nodeID]altHeight
+	// handoff holds the text nodes retired since the last recycle, by
+	// their text, whose shaping a new node of the same may take
+	// (texthandoff.go).
+	handoff map[string][]handoffNode
 	// zUsed says a style ordering an element among its siblings, or
 	// making it sticky, was resolved; stickies are the sticky elements,
 	// and stuckMoved the count of moves when they last painted anew; zBuf
@@ -867,8 +871,10 @@ type Stats struct {
 	// nodes were made.
 	Frames, Made int
 	// Measured is how many nodes were measured anew, Arranged how many
-	// laid out their children anew, Shaped how many texts were shaped.
-	Measured, Arranged, Shaped int
+	// laid out their children anew, Shaped how many texts were shaped,
+	// and Handed how many new texts took the shaping of one they replaced
+	// (texthandoff.go) instead.
+	Measured, Arranged, Shaped, Handed int
 	// Painted is how many nodes painted anew, Reused how many subtrees
 	// copied what they painted in the last frame, and Moved how many
 	// copied it translated, having moved by whole device pixels.
