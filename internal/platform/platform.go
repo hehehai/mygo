@@ -1664,6 +1664,14 @@ type PointerWatcher interface {
 	WatchPointer(fn func(p Point, dragging bool)) (stop func())
 }
 
+// PointerRegioner is a PointerWatcher told where its watchers look: the
+// regions of every watcher (screen coordinates), none for a watcher that
+// set none. A backend that reads the pointer on a timer reads it less
+// often while it is far from all of them.
+type PointerRegioner interface {
+	PointerRegions(rs []Rect)
+}
+
 // PointerRefresher is a PointerWatcher that reads the pointer when asked
 // (mygo.PointerWatcher.Refresh), and repairs what it keeps for the
 // watchers: a drag it still believes in with the primary button up ends,

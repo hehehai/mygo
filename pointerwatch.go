@@ -40,7 +40,9 @@ type PointerWatcher struct {
 // region of the watcher (SetRegions), into another or out of them, and
 // as content starts and stops being dragged, with what it is then. A
 // watcher has no regions until SetRegions; Stop ends it. It works on
-// macOS (event monitors: no permission is asked) and Windows; elsewhere
+// macOS (an event monitor for the button and the pointer read on a timer,
+// less often the farther it is from the regions: no permission is asked)
+// and Windows; elsewhere
 // it returns ErrPointerWatch.
 func (s *ScreenModule) WatchPointer(fn func(PointerWatch)) (*PointerWatcher, error) {
 	needsApp("Screen.WatchPointer")
@@ -51,6 +53,8 @@ func (s *ScreenModule) WatchPointer(fn func(PointerWatch)) (*PointerWatcher, err
 		}
 		w := &PointerWatcher{fn: fn, last: PointerWatch{Region: -1}}
 		w.stop = pw.WatchPointer(func(p platform.Point, dragging bool) { w.moved(p, dragging) })
+		liveWatchers[w] = true
+		hintRegions()
 		return w
 	})
 	if w == nil {
@@ -65,7 +69,12 @@ func (w *PointerWatcher) SetRegions(regions ...Rectangle) {
 	if w == nil {
 		return
 	}
-	onMain(func() { w.regions = append(w.regions[:0], regions...) })
+	onMain(func() {
+		w.regions = append(w.regions[:0], regions...)
+		if w.stop != nil {
+			hintRegions()
+		}
+	})
 }
 
 // Stop ends the watcher.
@@ -77,8 +86,29 @@ func (w *PointerWatcher) Stop() {
 		if w.stop != nil {
 			w.stop()
 			w.stop = nil
+			delete(liveWatchers, w)
+			hintRegions()
 		}
 	})
+}
+
+// liveWatchers are the watchers not stopped (main thread): the backend
+// is told their regions (platform.PointerRegioner).
+var liveWatchers = map[*PointerWatcher]bool{}
+
+// hintRegions tells the backend the live watchers' regions (main thread).
+func hintRegions() {
+	pr, ok := backend().Screen().(platform.PointerRegioner)
+	if !ok {
+		return
+	}
+	var rs []platform.Rect
+	for w := range liveWatchers {
+		for _, r := range w.regions {
+			rs = append(rs, platform.Rect(r))
+		}
+	}
+	pr.PointerRegions(rs)
 }
 
 // PointerCheck is what PointerWatcher.Refresh found.

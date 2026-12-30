@@ -10,73 +10,128 @@ import (
 )
 
 // The pointer as it moves in any app (platform.PointerWatcher): AppKit
-// sends an app's windows no mouse moves while another app is active (but
-// to the tracking areas of panels and flyouts, which track always), but
-// its event monitors see them. One global monitor (the events of other
-// apps) and one local monitor (the app's own) serve all watchers; they
-// are made with the first watcher, and kept. While the app is active the window server sends the moves to its
-// key window alone, and to nobody without one (the app active with its
-// windows closed): then the pointer is read 30 times a second while it
-// moves, 4 times once it has rested half a second (a move seen there, or
-// by a monitor, reads it 30 times again), and not at all without a
-// watcher.
+// sends an app's windows no mouse moves while another app is active, and
+// an event monitor of other apps' moves wakes the app at every one of
+// them, wherever the pointer goes (2,000 times a second with a hand at
+// work elsewhere, 12-30). So the pointer is read on a timer while there
+// are watchers, the less often the farther it is from their regions
+// (platform.PointerRegioner): 30 times a second near them, 10 a little
+// farther, 4 far or with none — a pointer at its fastest is near before
+// the next read. At rest it is read less often still (pollPaceFor). One
+// global monitor (other apps) of the primary button's presses and
+// releases, and one local monitor (the app's own events, moves too)
+// serve all watchers: content dragged (the drag pasteboard changed since
+// the press) is looked for at each read while the button is down. The
+// monitors and the timer go with the last watcher.
 
 // pointerWatchers are the watchers' callbacks by id. Main thread only.
 var (
 	pointerWatchers = map[int]func(platform.Point, bool){}
 	pointerWatchID  int
 	pointerMonitors [2]id
-	// pointerPoll reads the pointer while the app is active; polled is
-	// where it was last read.
-	pointerPoll id
-	polled      NSPoint
-	// pollSlow: the pointer rested (still polls in a row), it is read
-	// pollSlowEvery.
-	pollSlow bool
-	still    int
-	// dragCount is the drag pasteboard's change count as the left button
-	// went down; dragging tells that it changed since (content is being
+	// pointerRegions are where the watchers look (PointerRegions), in
+	// screen coordinates.
+	pointerRegions []platform.Rect
+	// pointerPoll reads the pointer; pollEveryNow is its interval, polled
+	// where it was last read, still how many reads in a row found it there.
+	pointerPoll  id
+	pollEveryNow float64
+	polled       NSPoint
+	still        int
+	// held: the primary button is down (a press seen, its release not
+	// yet). dragCount is the drag pasteboard's change count as it went
+	// down; dragging tells that it changed since (content is being
 	// dragged), until the button goes up.
+	held      bool
 	dragCount int
 	dragging  bool
-	// dragEnd checks the left button while content is dragged: the
-	// release that ends a drag may come to no monitor (the source's drag
-	// session takes it; the app is not active, so nothing polls).
-	dragEnd id
 )
 
-// NSEventMask: left mouse down, up, dragged; mouse moved.
-const pointerMask = 1<<1 | 1<<2 | 1<<6 | 1<<5
-
-// How often the pointer is read while the app is active: every
-// pollEvery while it moves, every pollSlowEvery after pollRest reads
-// that found it where it was.
+// NSEventMask: the global monitor's left mouse down and up; the local
+// monitor's moves and drags too.
 const (
-	pollEvery     = 1.0 / 30
-	pollSlowEvery = 1.0 / 4
-	pollRest      = 15
+	globalPointerMask = 1<<1 | 1<<2
+	localPointerMask  = 1<<1 | 1<<2 | 1<<6 | 1<<5
 )
+
+// How often the pointer is read (seconds): pollNear within nearDistance
+// points of a region, pollMid within farDistance, pollFar beyond or
+// with no region; at rest (pollRest reads found it where it was) one
+// step slower, pollFar at the slowest.
+const (
+	pollNear     = 1.0 / 30
+	pollMid      = 1.0 / 10
+	pollFar      = 1.0 / 4
+	pollRest     = 15
+	nearDistance = 300
+	farDistance  = 1000
+)
+
+// pollPaceFor is the interval between reads for a pointer dist points
+// from the nearest region (negative: no region), at rest or not. A
+// pointer crosses farDistance in no less than pollFar (4,000 points a
+// second), and the rest of the way in no less than pollMid.
+func pollPaceFor(dist float64, rested bool) float64 {
+	pace := pollFar
+	switch {
+	case dist < 0:
+	case dist < nearDistance:
+		pace = pollNear
+		if rested {
+			pace = pollMid
+		}
+	case dist < farDistance:
+		pace = pollMid
+		if rested {
+			pace = pollFar
+		}
+	}
+	return pace
+}
+
+// regionDistance is how far p is from the nearest of rs (0 inside one),
+// -1 with none.
+func regionDistance(p platform.Point, rs []platform.Rect) float64 {
+	best := -1.0
+	for _, r := range rs {
+		dx := max(r.X-p.X, 0, p.X-(r.X+r.Width-1))
+		dy := max(r.Y-p.Y, 0, p.Y-(r.Y+r.Height-1))
+		d := math.Hypot(float64(dx), float64(dy))
+		if best < 0 || d < best {
+			best = d
+		}
+	}
+	return best
+}
 
 // WatchPointer calls fn with the pointer (screen coordinates) and whether
-// content is being dragged, on the main thread, at every move, drag,
-// press and release of the left button, in any app.
+// content is being dragged, on the main thread, as it moves (as often as
+// the pace says), and at every press and release of the primary button,
+// in any app.
 func (screen) WatchPointer(fn func(p platform.Point, dragging bool)) (stop func()) {
 	pointerWatchID++
 	n := pointerWatchID
 	pointerWatchers[n] = fn
 	watchPointer()
-	if theBackend != nil && sendBool(theBackend.app, "isActive") {
-		pollPointer(true)
-	}
+	pollPointer(true)
 	return func() {
 		delete(pointerWatchers, n)
-		if len(pointerWatchers) == 0 {
-			pollPointer(false) // nobody to tell
+		if len(pointerWatchers) == 0 { // nobody to tell
+			pollPointer(false)
+			unwatchPointer()
+			held, dragging = false, false
 		}
 	}
 }
 
-// watchPointer makes the monitors once.
+// PointerRegions takes where the watchers look (platform.PointerRegioner):
+// the pointer is read at the pace its distance from them says.
+func (screen) PointerRegions(rs []platform.Rect) {
+	pointerRegions = append(pointerRegions[:0], rs...)
+	pollRepace()
+}
+
+// watchPointer makes the monitors, if they are not there.
 func watchPointer() {
 	if pointerMonitors[0] != 0 {
 		return
@@ -87,18 +142,22 @@ func watchPointer() {
 		return ev
 	})
 	ev := class("NSEvent")
-	pointerMonitors[0] = retain(send(ev, "addGlobalMonitorForEventsMatchingMask:handler:", pointerMask, uintptr(global)))
-	pointerMonitors[1] = retain(send(ev, "addLocalMonitorForEventsMatchingMask:handler:", pointerMask, uintptr(local)))
-	center := send(class("NSNotificationCenter"), "defaultCenter")
-	queue := send(class("NSOperationQueue"), "mainQueue")
-	active := newBlock(func(_ objc.Block, n id) { pollPointer(len(pointerWatchers) > 0) })
-	inactive := newBlock(func(_ objc.Block, n id) { pollPointer(false) })
-	send(center, "addObserverForName:object:queue:usingBlock:", uintptr(nsString("NSApplicationDidBecomeActiveNotification")), 0, uintptr(queue), uintptr(active))
-	send(center, "addObserverForName:object:queue:usingBlock:", uintptr(nsString("NSApplicationDidResignActiveNotification")), 0, uintptr(queue), uintptr(inactive))
+	pointerMonitors[0] = retain(send(ev, "addGlobalMonitorForEventsMatchingMask:handler:", globalPointerMask, uintptr(global)))
+	pointerMonitors[1] = retain(send(ev, "addLocalMonitorForEventsMatchingMask:handler:", localPointerMask, uintptr(local)))
 }
 
-// pollPointer starts or stops reading the pointer (the app active, a
-// watcher).
+// unwatchPointer removes the monitors.
+func unwatchPointer() {
+	for i, m := range pointerMonitors {
+		if m != 0 {
+			send(class("NSEvent"), "removeMonitor:", uintptr(m))
+			release(m)
+			pointerMonitors[i] = 0
+		}
+	}
+}
+
+// pollPointer starts or stops reading the pointer.
 func pollPointer(on bool) {
 	if !on {
 		if pointerPoll != 0 {
@@ -111,64 +170,106 @@ func pollPointer(on bool) {
 	if pointerPoll != 0 {
 		return
 	}
-	pollStart(false)
+	still = 0
+	pollStart(pollPaceFor(pointerDistance(polled), false))
 }
 
-// pollStart reads the pointer every pollEvery, or pollSlowEvery (slow).
-func pollStart(slow bool) {
-	loadSurface() // msgTimerBlock
-	pollSlow, still = slow, 0
-	blk := newBlock(func(_ objc.Block, t id) {
-		mac := msgPoint(class("NSEvent"), sel("mouseLocation"))
-		if mac == polled {
-			if still++; still == pollRest && !pollSlow {
-				pollPace(true) // rested
-			}
-			return
-		}
-		polled = mac
-		pollPace(false)
-		pointerAt(mac)
-	})
-	every := pollEvery
-	if slow {
-		every = pollSlowEvery
+// pointerDistance is how far the pointer at mac (AppKit's coordinates)
+// is from the nearest region, -1 with none.
+func pointerDistance(mac NSPoint) float64 {
+	if len(pointerRegions) == 0 {
+		return -1
 	}
+	return regionDistance(screenPoint(mac), pointerRegions)
+}
+
+// screenPoint is mac (AppKit's coordinates) in screen coordinates.
+func screenPoint(mac NSPoint) platform.Point {
+	return platform.Point{X: int(math.Floor(mac.X)), Y: int(math.Floor(primaryScreenHeight() - mac.Y))}
+}
+
+// pollStart reads the pointer every every seconds.
+func pollStart(every float64) {
+	loadSurface() // msgTimerBlock
+	pollEveryNow = every
+	blk := newBlock(func(_ objc.Block, t id) { pollRead() })
 	pointerPoll = retain(msgTimerBlock(class("NSTimer"), sel("timerWithTimeInterval:repeats:block:"), every, true, uintptr(blk)))
 	msgSetFloat(pointerPoll, sel("setTolerance:"), every/5) // fires with the system's other timers
 	send(send(class("NSRunLoop"), "mainRunLoop"), "addTimer:forMode:", uintptr(pointerPoll), kCFRunLoopCommonModes)
 }
 
-// pollPace reads the pointer slowly (it rested) or fast (it moved), if
-// it is read.
-func pollPace(slow bool) {
-	if !slow {
+// pollRead is a read of the timer: the button while it is held (a drag
+// beginning, its end), then the pointer.
+func pollRead() {
+	changed := false
+	if held || dragging {
+		changed = buttonCheck(sendInt(class("NSEvent"), "pressedMouseButtons"))
+	} else if sendInt(class("NSEvent"), "pressedMouseButtons")&1 != 0 { // a press no monitor saw
+		held, dragCount = true, dragPasteboardCount()
+	}
+	mac := msgPoint(class("NSEvent"), sel("mouseLocation"))
+	if mac == polled && !changed {
+		still++
+		if still == pollRest {
+			pollRepace()
+		}
+		return
+	}
+	if mac != polled {
 		still = 0
 	}
-	if pointerPoll == 0 || pollSlow == slow {
+	polled = mac
+	pollRepace()
+	pointerAt(mac)
+}
+
+// buttonCheck follows the primary button as buttons (pressedMouseButtons)
+// has it while it was held: content dragged once the drag pasteboard
+// changed, the drag's end once it is up. It reports whether dragging
+// changed.
+func buttonCheck(buttons int) bool {
+	was := dragging
+	if buttons&1 == 0 {
+		held, dragging = false, false
+	} else if !dragging && dragPasteboardCount() != dragCount {
+		dragging = true
+	}
+	return dragging != was
+}
+
+// pollRepace starts the timer again at the pace the pointer's distance
+// and rest say, if it is not that already.
+func pollRepace() {
+	if pointerPoll == 0 {
+		return
+	}
+	every := pollPaceFor(pointerDistance(polled), still >= pollRest)
+	if held && every > pollMid { // a drag may begin: its start is looked for often
+		every = pollMid
+	}
+	if every == pollEveryNow {
 		return
 	}
 	send(pointerPoll, "invalidate")
 	release(pointerPoll)
-	pollStart(slow)
+	pollStart(every)
 }
 
 // pointerEvent tells the watchers of an event of a monitor.
 func pointerEvent(ev id) {
 	switch sendInt(ev, "type") {
 	case 1: // NSEventTypeLeftMouseDown
-		dragCount, dragging = dragPasteboardCount(), false
+		held, dragCount, dragging = true, dragPasteboardCount(), false
 	case 2: // NSEventTypeLeftMouseUp
-		dragging = false
-	case 6: // NSEventTypeLeftMouseDragged
+		held, dragging = false, false
+	case 6: // NSEventTypeLeftMouseDragged (the app's own)
 		if !dragging && dragPasteboardCount() != dragCount {
 			dragging = true
-			watchDragEnd()
 		}
 	}
 	mac := msgPoint(class("NSEvent"), sel("mouseLocation"))
-	polled = mac
-	pollPace(false) // it moves: read it often again
+	polled, still = mac, 0
+	pollRepace()
 	pointerAt(mac)
 }
 
@@ -178,43 +279,18 @@ func pointerAt(mac NSPoint) {
 	if len(pointerWatchers) == 0 {
 		return
 	}
-	p := platform.Point{X: int(math.Floor(mac.X)), Y: int(math.Floor(primaryScreenHeight() - mac.Y))}
+	p := screenPoint(mac)
 	for _, fn := range pointerWatchers {
 		fn(p, dragging)
 	}
 }
 
-// watchDragEnd reads the left button 20 times a second while content is
-// dragged, and tells the watchers once it is up.
-func watchDragEnd() {
-	if dragEnd != 0 {
-		return
-	}
-	loadSurface() // msgTimerBlock
-	blk := newBlock(func(_ objc.Block, t id) {
-		if dragging && !dragStuck(dragging, sendInt(class("NSEvent"), "pressedMouseButtons")) {
-			return
-		}
-		send(dragEnd, "invalidate")
-		release(dragEnd)
-		dragEnd = 0
-		if dragging {
-			dragging = false
-			mac := msgPoint(class("NSEvent"), sel("mouseLocation"))
-			polled = mac
-			pointerAt(mac)
-		}
-	})
-	dragEnd = retain(msgTimerBlock(class("NSTimer"), sel("timerWithTimeInterval:repeats:block:"), 1.0/20, true, uintptr(blk)))
-	send(send(class("NSRunLoop"), "mainRunLoop"), "addTimer:forMode:", uintptr(dragEnd), kCFRunLoopCommonModes)
-}
-
 // RefreshPointer reads the pointer and the buttons now
 // (platform.PointerRefresher), and repairs the watching: a drag believed
 // in with the primary button up ends (its release came to no monitor and
-// the drag's timer did not see it), the pointer is read on a timer again
-// if the app is active with watchers and none runs, and the monitors are
-// made if they are missing. The watchers are not told: the caller is.
+// no read saw it up yet), the pointer is read on a timer again if there
+// are watchers and none runs, and the monitors are made if they are
+// missing. The watchers are not told: the caller is.
 func (screen) RefreshPointer() platform.PointerNow {
 	mac := msgPoint(class("NSEvent"), sel("mouseLocation"))
 	n := platform.PointerNow{
@@ -223,23 +299,18 @@ func (screen) RefreshPointer() platform.PointerNow {
 		Active:  theBackend != nil && sendBool(theBackend.app, "isActive"),
 	}
 	if dragStuck(dragging, n.Buttons) {
-		dragging, n.Unstuck = false, true
-		if dragEnd != 0 {
-			send(dragEnd, "invalidate")
-			release(dragEnd)
-			dragEnd = 0
-		}
+		dragging, held, n.Unstuck = false, false, true
 	}
 	if len(pointerWatchers) > 0 {
 		if pointerMonitors[0] == 0 {
 			watchPointer()
 		}
-		if n.Active && pointerPoll == 0 {
+		if pointerPoll == 0 {
 			pollPointer(true)
 			n.Repolled = true
 		}
 	}
-	n.Dragging, n.Polling, n.DragTimer = dragging, pointerPoll != 0, dragEnd != 0
+	n.Dragging, n.Polling, n.DragTimer = dragging, pointerPoll != 0, held
 	n.Monitors, n.Watchers = pointerMonitors[0] != 0 && pointerMonitors[1] != 0, len(pointerWatchers)
 	return n
 }
