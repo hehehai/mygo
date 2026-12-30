@@ -55,26 +55,23 @@ func TestRefreshPointerUnstuck(t *testing.T) {
 	}
 }
 
-// TestPollPace: the pointer is read often near a region, less so farther
-// and at rest, and slowly with no region; a pointer at 4,000 points a
-// second is not past the near band between two reads.
+// TestPollPace: the pointer is read often near a region, less so
+// farther, and slowly with no region; a pointer at 4,000 points a second
+// is not past the near band between two reads.
 func TestPollPace(t *testing.T) {
 	for _, tc := range []struct {
-		dist   float64
-		rested bool
-		want   float64
+		dist float64
+		want float64
 	}{
-		{0, false, pollNear},
-		{299, false, pollNear},
-		{299, true, pollMid},
-		{300, false, pollMid},
-		{999, true, pollFar},
-		{5000, false, pollFar},
-		{5000, true, pollFar},
-		{-1, false, pollFar},
+		{0, pollNear},
+		{299, pollNear},
+		{300, pollMid},
+		{999, pollMid},
+		{5000, pollFar},
+		{-1, pollFar},
 	} {
-		if got := pollPaceFor(tc.dist, tc.rested); got != tc.want {
-			t.Errorf("pollPaceFor(%v, %v) = %v, want %v", tc.dist, tc.rested, got, tc.want)
+		if got := pollPaceFor(tc.dist); got != tc.want {
+			t.Errorf("pollPaceFor(%v) = %v, want %v", tc.dist, got, tc.want)
 		}
 	}
 	if farDistance-nearDistance < 4000*pollMid || farDistance < 4000*pollFar {
