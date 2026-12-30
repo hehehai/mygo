@@ -916,9 +916,13 @@ func (h *windowHost) event(ev platform.SurfaceEvent) bool {
 		defer func() { h.framing = false }()
 		h.size()
 		again, n := h.deferred, h.presents
-		if (h.unshown || again) && e.atlasesMoved() {
+		if (h.unshown || again) && (e.atlasesMoved() || e.atlasesWritten()) {
 			// Another window may have repacked the shared atlases while
-			// this frame waited to show. Its glyphs have moved.
+			// this frame waited to show, so its glyphs have moved, or
+			// drawn in them, maybe over the masks this frame put in
+			// their transient room (as capture: #750): paint it again.
+			// Only a frame that waited (built outside one the surface
+			// asked for, or not drawn by the GPU) paints again.
 			e.markAll(dirtyPaint)
 		}
 		e.frame(at)
