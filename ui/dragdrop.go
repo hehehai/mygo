@@ -274,6 +274,19 @@ func (d *dragger) dragging() bool { return d.active != nil }
 // or a slider, the source drags once the pointer moves.
 func (d *dragger) press(p Point, button int) {
 	d.src = 0
+	if a := d.active; a != nil && a.native {
+		// The system's drag takes the presses while it runs: one reaching
+		// the window is of a drag the system no longer follows, as one
+		// started as the button went up, whose image stays on the pointer
+		// and which took every click (Refto #210). It is given up, and
+		// the press is one as any.
+		if h, ok := d.e.host.(dataDragHost); ok {
+			h.cancelDataDrag()
+		}
+		if d.active == a {
+			d.end(a)
+		}
+	}
 	if button != 0 || d.active != nil {
 		return
 	}

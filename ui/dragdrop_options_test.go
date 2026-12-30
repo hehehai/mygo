@@ -214,3 +214,36 @@ func TestReleaseMoveStartsNoDataDrag(t *testing.T) {
 		t.Fatal("a press moving drags no more")
 	}
 }
+
+// A press reaching the window while the system's drag of data is said to
+// go on (one the system no longer follows: its release came and went)
+// gives that drag up and is a press as any: it clicks (Refto #210).
+func TestPressEndsAStaleDataDrag(t *testing.T) {
+	clicks := 0
+	var results []transfer.Result
+	tt := NewTester(func() {
+		Column().Style(style.Padding(20), style.Gap(20)).Children(func() {
+			tcBox("Source", 100, 40).DragData(transfer.TextData("card"), transfer.DragOptions{Done: func(r transfer.Result) { results = append(results, r) }})
+			tcBox("Other", 100, 40).OnClick(func() { clicks++ })
+		})
+	}, 400, 400)
+	src := tcRect(tt, "Source")
+	from := Point{src.X + 20, src.Y + 20}
+	tt.Press(from, 0)
+	tt.MoveTo(Point{from.X + 12, from.Y})
+	tt.Release(Point{from.X + 12, from.Y})
+	if tt.DataDrag() == nil {
+		t.Fatal("no drag of data")
+	}
+	other := tcRect(tt, "Other")
+	tt.ClickAt(other.Center())
+	if tt.DataDrag() != nil || tt.e.gesture.(*dragger).active != nil {
+		t.Fatal("the stale drag is left going")
+	}
+	if len(results) != 1 || !results[0].Canceled {
+		t.Fatalf("the stale drag's end: %+v", results)
+	}
+	if clicks != 1 {
+		t.Fatalf("%d clicks after the stale drag, want 1", clicks)
+	}
+}
