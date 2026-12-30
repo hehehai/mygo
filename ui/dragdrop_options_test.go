@@ -247,3 +247,35 @@ func TestPressEndsAStaleDataDrag(t *testing.T) {
 		t.Fatalf("%d clicks after the stale drag, want 1", clicks)
 	}
 }
+
+// A source of data whose element goes while the system drags it hears of
+// the drag's end as it heard of its start: its OnDragging(false) comes
+// (Refto #210: a card's drag state left on, the card dimmed for good).
+func TestDataDragSourceGoneHearsTheEnd(t *testing.T) {
+	var heard []bool
+	shown := NewSignal(true)
+	tt := NewTester(func() {
+		Column().Style(style.Padding(20)).Children(func() {
+			Show(shown, func() {
+				tcBox("Source", 100, 40).DragData(transfer.TextData("card")).OnDragging(func(on bool) { heard = append(heard, on) })
+			})
+		})
+	}, 400, 400)
+	src := tcRect(tt, "Source")
+	from := Point{src.X + 20, src.Y + 20}
+	tt.Press(from, 0)
+	tt.MoveTo(Point{from.X + 12, from.Y})
+	if tt.DataDrag() == nil {
+		t.Fatal("no drag of data")
+	}
+	shown.Set(false)
+	tt.Frame()
+	tt.Release(Point{from.X + 12, from.Y})
+	if d := tt.DataDrag(); d != nil {
+		tt.FinishDataDrag(transfer.Result{Canceled: true})
+	}
+	tt.Frame()
+	if !slices.Equal(heard, []bool{true, false}) {
+		t.Fatalf("OnDragging heard %v, want [true false]", heard)
+	}
+}

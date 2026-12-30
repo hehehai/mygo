@@ -214,6 +214,9 @@ type valueDrag struct {
 	look  uint32
 	looks bool
 	style cstyle
+	// dragging is the source's OnDragging as the drag started: told of
+	// its end even when the source went meanwhile (it heard of the start).
+	dragging func(bool)
 }
 
 // shownValue is a value dragged with what shows of it beyond the copy of
@@ -364,7 +367,7 @@ func (d *dragger) move(p Point) bool {
 	if !e.n(id).lifted {
 		from = e.unpose(e.n(id).parent, d.from)
 	}
-	a := &valueDrag{src: id, gen: d.gen, value: value, shower: shower, off: Point{from.X - r.X, from.Y - r.Y}, scope: e.scopedTheme(id), look: s.look, looks: s.looks}
+	a := &valueDrag{src: id, gen: d.gen, value: value, shower: shower, off: Point{from.X - r.X, from.Y - r.Y}, scope: e.scopedTheme(id), look: s.look, looks: s.looks, dragging: s.dragging}
 	d.active = a
 	if s.dragging != nil {
 		e.handle(func() { s.dragging(true) })
@@ -568,8 +571,12 @@ func (d *dragger) end(a *valueDrag) {
 		dr.stopEdge()
 		dr.clearData()
 	}
+	tell := a.dragging
 	if s := d.source(a.src); s != nil && s.dragging != nil {
-		e.handle(func() { s.dragging(false) })
+		tell = s.dragging
+	}
+	if tell != nil {
+		e.handle(func() { tell(false) })
 	}
 	if a.kept {
 		e.retire(a.src)
