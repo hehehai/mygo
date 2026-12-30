@@ -16,18 +16,22 @@ type heldSurface struct {
 	platform.Surface
 	occluded             bool
 	requested, presented int
+	pix                  []byte // the pixels presented last
 }
 
-func (s *heldSurface) Occluded() bool                             { return s.occluded }
-func (s *heldSurface) RequestFrame()                              { s.requested++ }
-func (s *heldSurface) Size() (float64, float64, float64)          { return 200, 100, 1 }
-func (s *heldSurface) Native() platform.SurfaceNative             { return platform.SurfaceNative{} }
-func (s *heldSurface) PresentPixels(pix []byte, stride, w, h int) { s.presented++ }
-func (s *heldSurface) UpdateAccessibility(*platform.AccessTree)   {}
-func (s *heldSurface) SetCursor(platform.Cursor)                  {}
-func (s *heldSurface) SetTextInput(platform.TextInputState)       {}
-func (s *heldSurface) RefreshRate() float64                       { return 60 }
-func (s *heldSurface) SetFrameRate(float64)                       {}
+func (s *heldSurface) Occluded() bool                    { return s.occluded }
+func (s *heldSurface) RequestFrame()                     { s.requested++ }
+func (s *heldSurface) Size() (float64, float64, float64) { return 200, 100, 1 }
+func (s *heldSurface) Native() platform.SurfaceNative    { return platform.SurfaceNative{} }
+func (s *heldSurface) PresentPixels(pix []byte, stride, w, h int) {
+	s.presented++
+	s.pix = append(s.pix[:0], pix[:stride*h]...)
+}
+func (s *heldSurface) UpdateAccessibility(*platform.AccessTree) {}
+func (s *heldSurface) SetCursor(platform.Cursor)                {}
+func (s *heldSurface) SetTextInput(platform.TextInputState)     {}
+func (s *heldSurface) RefreshRate() float64                     { return 60 }
+func (s *heldSurface) SetFrameRate(float64)                     {}
 
 // heldHost is a window host on a heldSurface, whose view shows count,
 // with the times the window was ready to show.
