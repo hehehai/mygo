@@ -9,6 +9,25 @@ Base: upstream `v1.0.0-beta.17` since `v1.0.0-beta.17-actnow.1` (before it, `v1.
     git fetch upstream --tags
     git rebase --onto <new upstream tag> v1.0.0-beta.17 <branch>
 
+## `v1.0.0-beta.17-actnow.9`
+
+Origin: Refto (Act) thread #210 (2026-12-30, the user on mac-air): in Refto's infinite canvas, after selecting and clicking about, a card's drag image stayed on the pointer; clicks did nothing, deselecting did not clear it, only switching the grid's layout did. The trigger was not reproduced on mac-mini (real HID sliding taps, synthetic window events); these close the ways MyGo's drag state can outlive the gesture.
+
+- **No drag of data starts as the button goes up** (`ui/input.go` `pointerUp`, `ui/dragdrop.go` `move`, `Engine.releaseMove`):
+  - Cause: a release at another point than the last move runs the move first; past the 4-DIP threshold that started a drag of data (`DragData`/`DragDataFrom`) with the button already up, a system drag session (macOS: `beginDraggingSession` on the last mouse-down) with no button to end it.
+  - Fix: the release's move starts no drag of data (a value drag still may, and ends at once as before); on macOS `startDraggingItems` also refuses a drag when no button is down (`pressedMouseButtons`), answering canceled, as file drags already did.
+  - Test: `TestReleaseMoveStartsNoDataDrag` (a press, the release 12 DIPs off: a click, no drag; press and move still drag).
+- **A press gives up a drag of data left over** (`dragger.press`):
+  - Cause: a drag of data waits after the release for the system's end (`Done`); where that never came, the drag stayed active and every press after it went to it, not to the window.
+  - Fix: a new press while such a drag is active cancels it (`cancelDataDrag`) and ends it here, as switching the view did.
+  - Test: `TestPressEndsAStaleDataDrag` (the drag's result canceled, the click after it goes through).
+- **A source that goes mid-drag still hears the end** (`valueDrag.dragging`, `dragger.end`):
+  - Cause: `OnDragging(false)` went only to the source still in the tree; a source rebuilt or removed while dragged (a cell scrolled or relaid out) never heard it, and Refto's dimmed card stayed dimmed.
+  - Fix: the drag keeps the `OnDragging` it started with and calls it at the end when the source is gone.
+  - Test: `TestDataDragSourceGoneHearsTheEnd`.
+
+Tests on mac-mini: `./ui` passes, but for the known `TestWebViewPlacement` (0.31 px); `GOOS=darwin go vet ./internal/darwin/`.
+
 ## `v1.0.0-beta.17-actnow.8`
 
 Origin: Refto (Act) thread #210 (2026-12-30, the beta.24 smoke test on the Win11 ARM64 VM, 1439×931 at 96 DPI): right-clicking an item in the upper part of Refto's grid opened its menu (about 24 items, 710 DIPs, in a window 880 high) cut off at the window's bottom; "Ask AI", "More", "Archive" and "Delete" were reachable only with the keys, behind a thin scroll bar. Refto draws its menus in the window on Windows (`SetMenuPresentation(PopoverMenus)`); right-clicking lower down, the menu flipped above and showed whole.
