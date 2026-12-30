@@ -311,6 +311,9 @@ func (screen) RefreshPointer() platform.PointerNow {
 		}
 	}
 	n.Dragging, n.Polling, n.DragTimer = dragging, pointerPoll != 0, held
+	if pointerPoll != 0 {
+		n.PollEvery = pollEveryNow
+	}
 	n.Monitors, n.Watchers = pointerMonitors[0] != 0 && pointerMonitors[1] != 0, len(pointerWatchers)
 	return n
 }

@@ -2,6 +2,7 @@ package mygo
 
 import (
 	"errors"
+	"time"
 
 	"github.com/egoist/mygo/internal/platform"
 )
@@ -140,8 +141,10 @@ type PointerCheck struct {
 	// the app has.
 	Monitors bool
 	Watchers int
-	// DragTimer: the timer that waits for a drag's end runs.
+	// DragTimer: a drag's end is waited for (the primary button held).
 	DragTimer bool
+	// PollEvery is how often the pointer is read on a timer (0: not).
+	PollEvery time.Duration
 }
 
 // Refresh reads the pointer and the mouse buttons now, as if it moved
@@ -165,6 +168,7 @@ func (w *PointerWatcher) Refresh() PointerCheck {
 		c.Read, c.Buttons, c.Unstuck = true, n.Buttons, n.Unstuck
 		c.Active, c.Polling, c.Repolled = n.Active, n.Polling, n.Repolled
 		c.Monitors, c.Watchers, c.DragTimer = n.Monitors, n.Watchers, n.DragTimer
+		c.PollEvery = time.Duration(n.PollEvery * float64(time.Second))
 		c.Now = w.at(n.Point, n.Dragging)
 		c.Seen, c.Missed = w.seen, Point(n.Point) != w.seen
 		c.Reported = w.moved(n.Point, n.Dragging)

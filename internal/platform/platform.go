@@ -1694,8 +1694,10 @@ type PointerNow struct {
 	// Monitors: the event monitors are there. Watchers: how many watch.
 	Monitors bool
 	Watchers int
-	// DragTimer: the timer that waits for a drag's end runs.
+	// DragTimer: a drag's end is waited for (the primary button held).
 	DragTimer bool
+	// PollEvery is the timer's interval in seconds (0: none).
+	PollEvery float64
 }
 
 // Theme reads and overrides the system appearance.
