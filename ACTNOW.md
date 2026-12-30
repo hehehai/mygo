@@ -9,6 +9,20 @@ Base: upstream `v1.0.0-beta.17` since `v1.0.0-beta.17-actnow.1` (before it, `v1.
     git fetch upstream --tags
     git rebase --onto <new upstream tag> v1.0.0-beta.17 <branch>
 
+## `v1.0.0-beta.17-actnow.12`
+
+Origin: Refto (Act) thread #188 (2026-12-30, the notch shelf's cost while it waits) and thread #210 (2026-12-30, long Markdown documents rebuilt).
+
+- **The pointer watcher reads the pointer at a pace its distance from the watchers' regions says, and not at all at rest** (darwin `internal/darwin/pointerwatch.go`; `platform.PointerRegioner`, `PointerWatcher.SetRegions` hints the backend; `platform.PointerNow.PollEvery`, `mygo.PointerCheck.PollEvery`):
+  - Cause: a global monitor of every mouse move (any app) woke the app on each one, about 2,300 times a second while the hand was on the mouse, and the monitors were never removed; at rest a 4 Hz timer still woke it about 265 times a second.
+  - Now: an NSTimer reads the pointer 30 times a second within 300 points of a region, 10 within 1,000, 4 beyond or with no region (a pointer at 4,000 points a second is near before the next read); while the primary button is held, at least 10. After 15 reads find it where it was, the timer stops and a global monitor of moves and drags waits for the next one (it goes with the first). A global monitor of the primary button's presses and releases, and a local one (the app's own moves too), serve all watchers. All of it goes with the last watcher. `RefreshPointer` restarts the timer if neither it nor the monitor at rest is there, or the pointer moved unheard. The blocks of the timer and of the monitor at rest are made once.
+  - Numbers (Refto's `scripts/shelf-perf-check.sh` on mac-mini, 1920×1080, wakeups a second): behind another app with the hand on the mouse 2,331 → 590 (CPU 3.05% → 0.6%); shelf's hover and drop off 2,174 → 9; at rest after use 27 → 30 (the 4 Hz timer had made it 267).
+  - Tests: `TestPollPace`, `TestRegionDistance`; Refto's `shelf-check.sh` (pill, drops from Finder, Safari, Chrome), `shelf-front-check.sh`, `shelf-drag-check.sh`, `capture-notify-check.sh` on mac-mini pass.
+- **text: up to 16,384 layouts are kept, not 2,048** (`internal/text/layout.go`, still within the 64 MB live budget): a long document's blocks laid out again in their order each pushed the next out just before its turn (LRU thrashing). Refto's Markdown preview, one rebuild: 600 blocks 117.6 → 6.8 ms, 1,000 blocks 188.7 → 13.0 ms; resident heap unchanged.
+- **ui: a text made anew takes the shaping of the retired node it replaces** when its layout params (all but width), colour and plain/rich match and the old layout fits the width (`ui/texthandoff.go`; cleared at the frame's end; otherwise laid out as before). Refto's long Markdown rebuilds: 600 blocks 110 → 11 ms, 1,000 blocks 186 → 44 ms; mounting 600 blocks 186 → 37 ms. Test: `ui/texthandoff_test.go`; Refto's snapshots (1,893 images) pixel for pixel the same as on actnow.11.
+
+Tests on mac-mini: `./internal/darwin` (pointer tests) and `.`, `./ui`, `./ui/markdown`, `./internal/text` pass, but for the known `TestWebViewPlacement` (0.31 px) and `TestRegisterFontVariation` (the mini, as on actnow.11).
+
 ## `v1.0.0-beta.17-actnow.11`
 
 Origin: Pik (ActNow, on the Win11 ARM64 VM, 2026-12-30), relayed by Refto (Act) thread #210: a window that had built a frame before it first showed, while another window drew first, showed that frame with the other window's pictures in place of its icons and paths (Pik's menu bar popup: every icon drawn as the colour picker's magnified grid). Refto on Windows can be hit the same way.
