@@ -425,6 +425,7 @@ func registerAppDelegate() {
 			return true
 		}),
 		method("applicationDidBecomeActive:", func(self id, _ objc.SEL, n id) {
+			pointerAppActive() // pointerwatch.go
 			theBackend.h.DidBecomeActive()
 		}),
 		method("applicationDidResignActive:", func(self id, _ objc.SEL, n id) {

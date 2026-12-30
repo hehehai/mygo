@@ -21,7 +21,9 @@ import (
 // it where it was) the timer stops, and a monitor of other apps' moves
 // waits for the next one: the first move takes the monitor away and
 // starts the timer again (a timer at rest woke the app some 250 times a
-// second, 12-30). One global monitor (other apps) of the primary
+// second, 12-30) — but for the active app, whose moves no such monitor
+// hears: it reads twice a second (pollActiveRest), and one becoming
+// active reads on the timer again. One global monitor (other apps) of the primary
 // button's presses and releases, and one local monitor (the app's own
 // events, moves too) serve all watchers: content dragged (the drag
 // pasteboard changed since the press) is looked for at each read while
@@ -69,12 +71,18 @@ const (
 // with no region; after pollRest reads found it where it was it rests
 // (the timer stops).
 const (
-	pollNear     = 1.0 / 30
-	pollMid      = 1.0 / 10
-	pollFar      = 1.0 / 4
-	pollRest     = 15
-	nearDistance = 300
-	farDistance  = 1000
+	pollNear = 1.0 / 30
+	pollMid  = 1.0 / 10
+	pollFar  = 1.0 / 4
+	pollRest = 15
+	// pollActiveRest is the pace at rest while the app is active: the
+	// moves go to its key window then, not to other apps' (the monitor
+	// at rest hears none), and its own monitor hears only those its
+	// windows are sent — read twice a second instead (Refto's guard did
+	// so beside the timer, 12-30).
+	pollActiveRest = 1.0 / 2
+	nearDistance   = 300
+	farDistance    = 1000
 )
 
 // pollPaceFor is the interval between reads for a pointer dist points
@@ -202,6 +210,28 @@ func restUnwatch() {
 	}
 }
 
+// appActive reports whether the app is the active one.
+func appActive() bool { return theBackend != nil && sendBool(theBackend.app, "isActive") }
+
+// pollAt reads the pointer every every seconds from now, if it is read
+// on the timer at another pace.
+func pollAt(every float64) {
+	if pointerPoll == 0 || every == pollEveryNow {
+		return
+	}
+	send(pointerPoll, "invalidate")
+	release(pointerPoll)
+	pollStart(every)
+}
+
+// pointerAppActive: the app became the active one; a pointer at rest is
+// read on the timer again (at pollActiveRest once it rests again).
+func pointerAppActive() {
+	if restWatch != 0 {
+		pollWake()
+	}
+}
+
 // pollWake reads the pointer on the timer again after a rest, if there
 // are watchers.
 func pollWake() {
@@ -249,7 +279,11 @@ func pollRead() {
 	mac := msgPoint(class("NSEvent"), sel("mouseLocation"))
 	if mac == polled && !changed {
 		if still++; still >= pollRest && !held && !dragging {
-			restWatchArm() // rested: a move wakes it
+			if appActive() {
+				pollAt(pollActiveRest)
+			} else {
+				restWatchArm() // rested: a move wakes it
+			}
 		}
 		return
 	}
@@ -285,12 +319,7 @@ func pollRepace() {
 	if held && every > pollMid { // a drag may begin: its start is looked for often
 		every = pollMid
 	}
-	if every == pollEveryNow {
-		return
-	}
-	send(pointerPoll, "invalidate")
-	release(pointerPoll)
-	pollStart(every)
+	pollAt(every)
 }
 
 // pointerEvent tells the watchers of an event of a monitor.
