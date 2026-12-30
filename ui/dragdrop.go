@@ -337,6 +337,12 @@ func (d *dragger) move(p Point) bool {
 	if value == nil && s.data == nil {
 		return false
 	}
+	if s.data != nil && e.releaseMove {
+		// The pointer moved only as the button went up (a tap whose
+		// moves the system did not send): the press is a click, not
+		// the system's drag, which would wait for a release gone by.
+		return false
+	}
 	// The press drags: the element pressed has no click.
 	e.cancelPress(p)
 	// paint applies id's own pose to the copy, not its ancestors': undo only

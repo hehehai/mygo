@@ -342,9 +342,12 @@ type engine struct {
 	pressAt      Point
 	pressBy      PointerType
 	pointerIn    bool
-	mods         Modifiers
-	cursor       style.CursorShape
-	cursorImg    *ImageCursor
+	// releaseMove: the pointer moves as the button goes up (pointerUp),
+	// where no drag of data starts.
+	releaseMove bool
+	mods        Modifiers
+	cursor      style.CursorShape
+	cursorImg   *ImageCursor
 	// keyTypes says the key down being handled was taken by an element
 	// taking text itself, and types still (key).
 	keyTypes bool

@@ -5,6 +5,7 @@ import (
 	"testing"
 
 	"github.com/egoist/mygo/style"
+	"github.com/egoist/mygo/transfer"
 )
 
 // A source's DragStartDistance sets how far the pointer moves before it
@@ -179,5 +180,37 @@ func TestDragLookSurvivesStyleCompaction(t *testing.T) {
 				t.Fatalf("drag copy painted %v, want opaque red", c)
 			}
 		})
+	}
+}
+
+// A tap whose only move comes with its release (the system sent no moves
+// between, a trackpad's tap with the finger sliding) does not start the
+// system's drag of a source of data: the button is up, the drag would
+// never end and take every click after (Refto #210). It clicks; the next
+// press drags as ever.
+func TestReleaseMoveStartsNoDataDrag(t *testing.T) {
+	clicks := 0
+	tt := NewTester(func() {
+		Column().Style(style.Padding(20)).Children(func() {
+			tcBox("Source", 100, 40).DragData(transfer.TextData("card")).OnClick(func() { clicks++ })
+		})
+	}, 400, 400)
+	src := tcRect(tt, "Source")
+	from := Point{src.X + 20, src.Y + 20}
+	tt.Press(from, 0)
+	tt.Release(Point{from.X + 12, from.Y})
+	if tt.DataDrag() != nil {
+		t.Fatal("a drag of data started as the button went up")
+	}
+	if tt.e.gesture.(*dragger).active != nil {
+		t.Fatal("a drag is left going")
+	}
+	if clicks != 1 {
+		t.Fatalf("%d clicks, want the tap's", clicks)
+	}
+	tt.Press(from, 0)
+	tt.MoveTo(Point{from.X + 12, from.Y})
+	if tt.DataDrag() == nil {
+		t.Fatal("a press moving drags no more")
 	}
 }

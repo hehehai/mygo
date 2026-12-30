@@ -245,6 +245,13 @@ func (s *surface) startDraggingItems(r *platform.DragRequest, promises []id) {
 		r.Done(transfer.Result{Err: errors.New("mygo: native drag needs a pointer gesture")})
 		return
 	}
+	if promises == nil && send(class("NSEvent"), "pressedMouseButtons")&1 == 0 {
+		// The button is up already: AppKit's session would wait for a
+		// release that went by, its image stuck to the pointer and
+		// every click taken (as startFileDrag).
+		r.Done(transfer.Result{Canceled: true})
+		return
+	}
 	withPool(func() {
 		src := &macDataSource{r: *r, s: s, externalOnly: promises != nil, obj: send(send(class("MyGoDragSource"), "alloc"), "init")}
 		macDragSources[src.obj], s.dataDrag = src, src

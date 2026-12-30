@@ -1295,8 +1295,13 @@ func (e *engine) pointerUp(p Point, button int, canceled bool, mods Modifiers) {
 		// A release away from where the pointer last moved, as one the
 		// system sent no moves before, moves the press there first: a
 		// text selected from the press to the release, an element
-		// dragged to it.
+		// dragged to it. A drag of data does not start there: the
+		// system's drag needs the button held, and one started after
+		// the button went up never ends (Refto #210: a card's drag
+		// stuck to the pointer, every click taken by it).
+		e.releaseMove = true
 		e.pointerMoved(p, mods)
+		e.releaseMove = false
 	}
 	e.pointer = p
 	e.setMods(mods)
