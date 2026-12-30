@@ -145,6 +145,9 @@ func (w *window) SetGestures(sideways, pinchIn, zoom bool, edges int, edgesSidew
 // at its actual size); without _isDisplayingPDF, the pinches and smart
 // zoom its plugin took, or its page zoom. A page that does not zoom is not.
 func (w *window) zoomedIn() bool {
+	if w.foreign { // a view of a native module's says (view_events.go)
+		return w.viewZoomed != nil && w.viewZoomed()
+	}
 	if !w.gest.zoom || w.web == 0 {
 		return false
 	}
@@ -163,7 +166,7 @@ func (w *window) zoomedIn() bool {
 // showsPDF reports whether the page is a PDF (WebKit's
 // _isDisplayingPDF), and whether WebKit says.
 func (w *window) showsPDF() (pdf, known bool) {
-	if w.web == 0 || !respondsTo(w.web, spiIsDisplayingPDF) {
+	if w.web == 0 || w.foreign || !respondsTo(w.web, spiIsDisplayingPDF) {
 		return false, false
 	}
 	return sendBool(w.web, spiIsDisplayingPDF), true
@@ -192,6 +195,9 @@ func (w *window) pageLoaded() { w.pdf.Reset() }
 // pinches in go to the content, one zooming a PDF out under its fit is
 // dropped (it stops at its fit, pdffit.Hold).
 func (w *window) toPage(ev id) bool {
+	if w.foreign {
+		return true // the view zooms as it does
+	}
 	m := msgFloat(ev, sel("magnification"))
 	if w.gest.zoom {
 		w.pdfZooms()
@@ -260,7 +266,7 @@ func (e scrollEnv) Page(ev wheelroute.Event) {
 	if e.w.closed {
 		return
 	}
-	sendSuper(e.w.web, "MyGoWebView", sel("scrollWheel:"), ev.Ref)
+	e.w.pageEvent(sel("scrollWheel:"), id(ev.Ref))
 }
 
 func (e scrollEnv) View(ev wheelroute.Event) {
@@ -269,9 +275,14 @@ func (e scrollEnv) View(ev wheelroute.Event) {
 	}
 }
 
-func (e scrollEnv) Keep(ev wheelroute.Event)  { send(id(ev.Ref), "retain") }
-func (e scrollEnv) Drop(ev wheelroute.Event)  { release(id(ev.Ref)) }
-func (e scrollEnv) Pinned() (uint, bool)      { return e.w.pinnedState() }
+func (e scrollEnv) Keep(ev wheelroute.Event) { send(id(ev.Ref), "retain") }
+func (e scrollEnv) Drop(ev wheelroute.Event) { release(id(ev.Ref)) }
+func (e scrollEnv) Pinned() (uint, bool) {
+	if e.w.foreign {
+		return e.w.viewPinned() // view_events.go
+	}
+	return e.w.pinnedState()
+}
 func (e scrollEnv) Log(f string, args ...any) { gestureLog(f, args...) }
 func (e scrollEnv) After(d time.Duration, fn func()) {
 	time.AfterFunc(d, func() { theBackend.post(fn) })
@@ -285,7 +296,7 @@ func (w *window) routeMagnify(self id, cmd objc.SEL, ev id) bool {
 	st := &w.pinch
 	page := func(e id) {
 		if w.toPage(e) {
-			sendSuper(self, "MyGoWebView", cmd, uintptr(e))
+			w.pageEvent(cmd, e)
 		}
 	}
 	content := func(e id) {
@@ -326,7 +337,7 @@ func (w *window) routeMagnify(self id, cmd objc.SEL, ev id) bool {
 	if st.sum < 0 {
 		st.route = routeContent
 	}
-	gestureLog("pinch sum=%.3f magnification=%.2f counted=%.2f: content=%v", st.sum, msgFloat(w.web, sel("magnification")), w.zoomed.scale, st.route == routeContent)
+	gestureLog("pinch sum=%.3f magnification=%.2f counted=%.2f: content=%v", st.sum, w.magnification(), w.zoomed.scale, st.route == routeContent)
 	pending := st.pending
 	st.pending = nil
 	for _, e := range pending {
@@ -353,6 +364,10 @@ func (w *window) logPinchBegan(page bool) {
 	if !gestureLogOn() {
 		return
 	}
+	if w.foreign {
+		gestureLog("view: pinch began: pinchIn=%v zoomed in=%v", w.gest.pinchIn, page)
+		return
+	}
 	pdf, known := w.showsPDF()
 	to := "undecided (the content's if the fingers close)"
 	if page {
@@ -361,6 +376,15 @@ func (w *window) logPinchBegan(page bool) {
 	gestureLog("pinch began: pinchIn=%v zoom=%v pdf=%v (known %v) magnification=%.3f pageZoom=%.3f fit=%.3f counted=%.2f smart=%v: %s",
 		w.gest.pinchIn, w.gest.zoom, pdf, known, msgFloat(w.web, sel("magnification")), msgFloat(w.web, sel("pageZoom")),
 		w.pdf.At(), w.zoomed.scale, w.zoomed.smart, to)
+}
+
+// magnification is the web view's (WKWebView's), 0 for a view of a
+// native module's.
+func (w *window) magnification() float64 {
+	if w.foreign || w.web == 0 {
+		return 0
+	}
+	return msgFloat(w.web, sel("magnification"))
 }
 
 // dropPinch lets go of the events kept for a pinch not routed yet.

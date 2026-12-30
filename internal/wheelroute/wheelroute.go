@@ -89,6 +89,11 @@ type Routing struct {
 	Edges         int  // Edges…
 	EdgesSideways bool // the edges are left and right (else top and bottom)
 	Zoomed        func() bool
+	// Exact: the pinned state is the whole of what scrolls under the
+	// pointer (a view of the platform's that is one scroll view, not a
+	// page with boxes and plugins of its own): a gesture toward an edge
+	// it is pinned at is the view's at once, without asking.
+	Exact bool
 }
 
 // Active reports whether some scrolling may go to the view.
@@ -268,6 +273,9 @@ func decide(g Routing, dx, dy float64, zoomed bool, pinned uint, known bool) int
 	}
 	if known && pinned&toward == 0 {
 		return routePage
+	}
+	if known && g.Exact {
+		return routeView
 	}
 	return routeAsking
 }

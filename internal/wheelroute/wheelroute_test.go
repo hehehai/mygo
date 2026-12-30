@@ -248,6 +248,7 @@ func TestDecide(t *testing.T) {
 	const top, bottom, left, right = PinnedTop, PinnedBottom, PinnedLeft, PinnedRight
 	sideways := Routing{Sideways: true}
 	allX := Routing{Edges: EdgesAll, EdgesSideways: true}
+	exact := Routing{Edges: EdgesAll, Exact: true}
 	for _, c := range []struct {
 		name   string
 		g      Routing
@@ -273,6 +274,10 @@ func TestDecide(t *testing.T) {
 		{"edges: right at the left edge", allX, -5, 0, false, left | top, true, routePage},
 		{"edges: right at the right edge", allX, -5, 0, false, right, true, routeAsking},
 		{"edges: zoomed, at the bottom", vertical, 0, -5, true, bottom, true, routeAsking},
+		{"exact: up at the top, at once", exact, 0, 5, false, top | left | right, true, routeView},
+		{"exact: down at the top", exact, 0, -5, false, top | left | right, true, routePage},
+		{"exact: down at the bottom", exact, 0, -5, false, bottom, true, routeView},
+		{"exact: unknown, asked", exact, 0, -5, false, 0, false, routeAsking},
 	} {
 		if got := decide(c.g, c.dx, c.dy, c.zoomed, c.pinned, c.known); got != c.want {
 			t.Errorf("%s: %v, want %v", c.name, routeName(got), routeName(c.want))

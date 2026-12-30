@@ -255,6 +255,14 @@ type window struct {
 	pdf    pdffit.Fit
 	// noPDFHUD hides WebKit's controls over a PDF (webview_pdfhud.go).
 	noPDFHUD bool
+	// viewZoomed is a view of a native module's ViewGestures.ZoomedIn;
+	// replaying, for a window, that sendEvent: gives an event of such a
+	// view's gesture held until it was decided to the view
+	// (view_events.go).
+	viewZoomed func() bool
+	replaying  int
+	// scrollAt is where the scroll event being routed is, in the window.
+	scrollAt NSPoint
 }
 
 func (b *Backend) NewWindow(o *platform.WindowOptions, h platform.WindowHandler) (platform.Window, error) {
@@ -3322,6 +3330,7 @@ func registerWindowClasses() {
 		}
 	}
 	classDef("MyGoWindow", "NSWindow", nil, []objc.MethodDef{
+		method("sendEvent:", viewSendEvent("MyGoWindow")), // view_events.go
 		method("orderWindow:relativeTo:", orderWindowRelativeTo("MyGoWindow")),
 		method("canBecomeKeyWindow", func(self id, _ objc.SEL) bool { return true }),
 		method("canBecomeMainWindow", func(self id, _ objc.SEL) bool { return true }),
@@ -3331,6 +3340,7 @@ func registerWindowClasses() {
 	// A panel (WindowOptions.Panel) takes the keyboard, without
 	// activating the app, and is never the main window.
 	classDef("MyGoPanel", "NSPanel", nil, []objc.MethodDef{
+		method("sendEvent:", viewSendEvent("MyGoPanel")),
 		method("orderWindow:relativeTo:", orderWindowRelativeTo("MyGoPanel")),
 		method("canBecomeKeyWindow", panelCanBecomeKey),
 		method("canBecomeMainWindow", func(self id, _ objc.SEL) bool { return false }),

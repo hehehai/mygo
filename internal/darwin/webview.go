@@ -110,6 +110,9 @@ func (s *surface) EmbedView(view uintptr) (platform.WebView, error) {
 		send(v.pane, "addSubview:", uintptr(v.web))
 		send(v.clip, "addSubview:", uintptr(v.pane))
 	})
+	// Found by the view (webViewOf, clipWebView): the keys it leaves and
+	// Tab past it come back to the content, as a web view's.
+	host.b.byWebView[v.web] = v
 	host.webViews = append(host.webViews, v)
 	return v, nil
 }
@@ -489,6 +492,9 @@ func (w *window) closeWebView() {
 			send(w.win, "makeFirstResponder:", uintptr(w.host.surface.view))
 		}
 		if w.foreign {
+			if b.byWebView[w.web] == w {
+				delete(b.byWebView, w.web)
+			}
 			send(w.web, "removeFromSuperview")
 			send(w.clip, "removeFromSuperview")
 			release(w.web)

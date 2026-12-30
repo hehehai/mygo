@@ -9,6 +9,20 @@ Base: upstream `v1.0.0-beta.17` since `v1.0.0-beta.17-actnow.1` (before it, `v1.
     git fetch upstream --tags
     git rebase --onto <new upstream tag> v1.0.0-beta.17 <branch>
 
+## `v1.0.0-beta.17-actnow.10`
+
+Origin: Refto (Act) thread #210 (2026-12-30, a PDF shown in PDFKit's `PDFView` on Refto's item page, `ui.NativeView`, in place of WebKit's PDF plugin): the touchpad's gestures over the view went to it alone, so Refto's paging (two fingers past the top or bottom go to the item before or after), pinch in to close and sideways swipes never heard them; and over a toast or menu Refto painted over the view, the view's own cursor (the I-beam) showed.
+
+- **A touchpad's gestures over a view of a native module are shared as a web view's are** (`ui.SetNativeGestures`, `ui.NativeGestures`; `platform.ViewGestures`, `platform.GestureView`; `internal/darwin/view_events.go`):
+  - The window's `sendEvent:` (MyGoWindow, MyGoPanel) sees the scrolls, pinches, smart zooms and swipes over such a view first, and routes them as `SetGestures` does a web view's (`webview_gestures.go`, wheelroute): sideways first, a pinch whose fingers close first, those going first toward an edge the view's scroll view is scrolled to go to the content; the rest, and all of them while `ZoomedIn` says the view is zoomed in, go to the view. A gesture's events held until it is decided are sent through `sendEvent:` again (`replay`).
+  - The view's scroll view under the pointer says exactly which edges it is at (`viewPinned`; all four where nothing scrolls): `wheelroute.Routing.Exact` decides toward a pinned edge at once, without asking the page as a web view's does.
+  - A view gone forgets its gestures (its handle may be another's). Set before or after the view is hosted, in every window showing it.
+  - Tests: `TestNativeGestures` (ui), `TestDecide` exact cases (wheelroute), `view_events_test.go` (`pinnedEdges`, flipped or not).
+- **Where the content paints over such a view, the view does not set the cursor** (`viewEvent`: `cursorUpdate` of its tracking areas dropped there, and the content's cursor set again after a move the view heard). Checked on mac-mini (Refto's `scripts/pdfkit-check.sh`, `tools/cursor-watch`): over a toast covering the PDF the cursor stays the arrow; over the PDF's text, PDFKit's I-beam.
+- The view's keys and Tab come back to the content as a web view's (`byWebView` holds views of native modules too).
+
+Tests on mac-mini: `./ui` passes, but for the known `TestWebViewPlacement` (0.31 px); `./internal/wheelroute`; `./internal/darwin` fails as on actnow.9 alone (`TestNonASCIIKeyEquivalent`, `TestSecretSetEmpty*`: the mini's keyboard layout and keychain).
+
 ## `v1.0.0-beta.17-actnow.9`
 
 Origin: Refto (Act) thread #210 (2026-12-30, the user on mac-air): in Refto's infinite canvas, after selecting and clicking about, a card's drag image stayed on the pointer; clicks did nothing, deselecting did not clear it, only switching the grid's layout did. The trigger was not reproduced on mac-mini (real HID sliding taps, synthetic window events); these close the ways MyGo's drag state can outlive the gesture.

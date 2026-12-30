@@ -169,6 +169,25 @@ type ViewSurface interface {
 	EmbedView(view uintptr) (WebView, error)
 }
 
+// ViewGestures says which of a touchpad's gestures over a view of the
+// platform's (ViewSurface.EmbedView) go to the window's view, as
+// WebView.SetGestures says for a web view's page: those going sideways
+// first (Sideways), a pinch whose fingers close first (PinchIn), those
+// going first toward an edge the view's scroll view is scrolled to
+// (Edges; left and right with EdgesSideways, else top and bottom).
+// ZoomedIn, when set, reports whether the view is zoomed in: sideways
+// gestures and pinches are all the view's then.
+type ViewGestures struct {
+	Sideways, PinchIn, Edges, EdgesSideways bool
+	ZoomedIn                                func() bool
+}
+
+// GestureView is a WebView standing for a view of the platform's that
+// shares a touchpad's gestures with the window's view (macOS).
+type GestureView interface {
+	SetViewGestures(g ViewGestures)
+}
+
 // GlassSurface is a Surface that draws the system's glass under its
 // content, as macOS 26's NSGlassEffectView does, where the content leaves a
 // hole.

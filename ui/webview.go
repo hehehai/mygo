@@ -630,6 +630,9 @@ func (p *platformView) embed(h webHost) platform.WebView {
 	}
 	if p.n == nil {
 		p.n = h.embedView(p.h, p.leave)
+		if p.n != nil {
+			viewGestures.embedded(p.h, p.n) // nativeview_gestures.go
+		}
 	}
 	return p.n
 }
@@ -638,6 +641,7 @@ func (p *platformView) embed(h webHost) platform.WebView {
 func (p *platformView) leave() {
 	p.gone = true
 	if p.n != nil {
+		viewGestures.left(p.h, p.n)
 		p.n.Close()
 		p.n = nil
 	}
