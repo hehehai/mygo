@@ -9,6 +9,17 @@ Base: upstream `v1.0.0-beta.17` since `v1.0.0-beta.17-actnow.1` (before it, `v1.
     git fetch upstream --tags
     git rebase --onto <new upstream tag> v1.0.0-beta.17 <branch>
 
+## `v1.0.0-beta.17-actnow.11`
+
+Origin: Pik (ActNow, on the Win11 ARM64 VM, 2026-12-30), relayed by Refto (Act) thread #210: a window that had built a frame before it first showed, while another window drew first, showed that frame with the other window's pictures in place of its icons and paths (Pik's menu bar popup: every icon drawn as the colour picker's magnified grid). Refto on Windows can be hit the same way.
+
+- **A frame that waited to show paints again where another window drew in the shared atlases since** (`ui/window.go`, the surface's frame: `(h.unshown || again) && (e.atlasesMoved() || e.atlasesWritten())`):
+  - Cause: windows share the atlases of glyphs and masks; the masks a frame draws for the first time sit in their transient room for that frame only. A frame built outside one the surface asked for (`unshown`: input as the window comes up, a capture, Settle) or not drawn by the GPU (`deferred`) is shown later as it was; it was painted again only where another window had repacked the atlases (`atlasesMoved`), not where it had merely drawn in them, over those masks. `capture` already checked both (#750).
+  - Fix: either paints it again before it shows. Only such a frame does (one that waited); frames drawn as the surface asks are as before, so a window drawing every frame does not make the others paint whole again.
+  - Test: `TestUnshownFrameAfterAnotherWindowDrew` (atlases of its own: a wedge's frame captured, not shown; another window draws a different wedge; the first then shows, pixel for pixel as the same view drawn alone). It fails without the fix.
+
+Tests on mac-mini: `./ui` passes, but for the known `TestWebViewPlacement` (0.31 px).
+
 ## `v1.0.0-beta.17-actnow.10`
 
 Origin: Refto (Act) thread #210 (2026-12-30, a PDF shown in PDFKit's `PDFView` on Refto's item page, `ui.NativeView`, in place of WebKit's PDF plugin): the touchpad's gestures over the view went to it alone, so Refto's paging (two fingers past the top or bottom go to the item before or after), pinch in to close and sideways swipes never heard them; and over a toast or menu Refto painted over the view, the view's own cursor (the I-beam) showed.
