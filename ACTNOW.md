@@ -9,6 +9,14 @@ Base: upstream `v1.0.0-beta.17` since `v1.0.0-beta.17-actnow.1` (before it, `v1.
     git fetch upstream --tags
     git rebase --onto <new upstream tag> v1.0.0-beta.17 <branch>
 
+## `v1.0.0-beta.17-actnow.13`
+
+Origin: Refto (Act) thread #188 (2026-12-31, the notch shelf's watcher: one timer, not the app's own guard beside MyGo's).
+
+- **The active app's pointer at rest is read twice a second, not left to the monitor at rest** (darwin `internal/darwin/pointerwatch.go`, `pollActiveRest`; `internal/darwin/app.go`): a global monitor hears only other apps' moves — the active app's go to its key window — so at rest in front of its own app the watcher missed the pointer coming (Refto kept a guard of its own reading it beside the timer). Now, after 15 reads at rest, an active app's timer goes on at 1/2 s (the monitor at rest waits only while another app is active), and the app becoming active reads on the timer again (`pointerAppActive`).
+  - Numbers (Refto's `scripts/shelf-perf-check.sh` on mac-mini, 1920×1080, with Refto's guard gone): behind another app at rest CPU 0.88% → 0.22%, wakeups 122 → 68 a second; in front at rest 1.18% / 323 → 1.20% / 281; in front with the hand on the mouse 5.67% / 1,543 → 6.11% / 1,673 (noise); not watching about 10 a second as before.
+  - Tests: `./internal/darwin` pointer tests and `.` on mac-mini; Refto's `shelf-check.sh`, `shelf-front-check.sh` (front, full screen, behind: hover opens, leaving closes) and `shelf-perf-check.sh` pass.
+
 ## `v1.0.0-beta.17-actnow.12`
 
 Origin: Refto (Act) thread #188 (2026-12-30, the notch shelf's cost while it waits) and thread #210 (2026-12-30, long Markdown documents rebuilt).
