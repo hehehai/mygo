@@ -70,6 +70,11 @@ func sideButton(w *mygo.Window, back bool) (ok bool) {
 	return ok
 }
 
+func sideButtonAt(w *mygo.Window, x, y float64, back bool) (ok bool) {
+	mygo.RunOnMain(func() { ok = win.TestSideButtonAt(w.NativeHandle(), x, y, back) })
+	return ok
+}
+
 // pinch pinches the touchpad at (x, y) as Windows sends it, scrolling
 // with Ctrl held, which rounds scale.
 func pinch(w *mygo.Window, x, y, scale float64) (got float64, ok bool) {

@@ -1134,8 +1134,13 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 		return 0, true
 	}
 	switch m {
+	// A mouse's side buttons over a web view stay the content's, which
+	// goes back and forward with them as over its own elements (below):
+	// WebView2 would go through the page's history, or leave them to a
+	// page that does nothing with them (Refto #236: an article shown in
+	// a web view, the mouse alone could not go back to the list).
 	case wmMouseMove, wmLButtonDown, wmLButtonDblClk, wmLButtonUp, wmRButtonDown, wmRButtonDblClk, wmRButtonUp,
-		wmMButtonDown, wmMButtonDblClk, wmMButtonUp, wmXButtonDown, wmXButtonDblClk, wmXButtonUp, wmMouseWheel, wmMouseHWheel:
+		wmMButtonDown, wmMButtonDblClk, wmMButtonUp, wmMouseWheel, wmMouseHWheel:
 		if s.forwardMouse(m, wp, lp) {
 			if m != wmMouseMove {
 				s.endPinch()

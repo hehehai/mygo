@@ -565,6 +565,53 @@ var (
 	cgEventSetLocation         func(event uintptr, p NSPoint)
 )
 
+// TestSideButtonAt presses and releases a mouse's back or forward button
+// at x, y of the window's content, in points from its top left, through
+// the window's sendEvent: (as AppKit sends them: to the view there, a web
+// view's included, unless MyGo takes them first).
+func TestSideButtonAt(handle uintptr, x, y float64, back bool) (ok bool) {
+	w := theBackend.byNSWindow[id(handle)]
+	if w == nil || w.surface == nil {
+		return false
+	}
+	testSideOnce.Do(func() {
+		purego.RegisterLibFunc(&cgEventSetIntegerValueField, libCG, "CGEventSetIntegerValueField")
+	})
+	testPinchOnce.Do(func() {
+		purego.RegisterLibFunc(&cgEventSetType, libCG, "CGEventSetType")
+		purego.RegisterLibFunc(&cgEventSetDoubleValueField, libCG, "CGEventSetDoubleValueField")
+		purego.RegisterLibFunc(&cgEventSetLocation, libCG, "CGEventSetLocation")
+	})
+	button := int64(4)
+	if back {
+		button = 3
+	}
+	withPool(func() {
+		content := msgRect(send(w.win, "contentView"), sel("frame"))
+		want := NSPoint{x, content.Size.Height - y}
+		near := func(p NSPoint) bool { return math.Abs(p.X-want.X) < 0.5 && math.Abs(p.Y-want.Y) < 0.5 }
+		number := sendInt(w.win, "windowNumber")
+		for _, typ := range []uint{25, 26} { // NSEventTypeOtherMouseDown, OtherMouseUp
+			ev := msgMouseEvent(class("NSEvent"), sel("mouseEventWithType:location:modifierFlags:timestamp:windowNumber:context:eventNumber:clickCount:pressure:"),
+				typ, want, 0, 0, number, 0, 0, 1, 1)
+			cg := uintptr(send(ev, "CGEvent"))
+			cgEventSetIntegerValueField(cg, 3, button) // kCGMouseEventButtonNumber
+			ev = send(class("NSEvent"), "eventWithCGEvent:", cg)
+			if got := msgPoint(ev, sel("locationInWindow")); ev != 0 && !near(got) {
+				at := cgEventGetLocation(cg)
+				cgEventSetLocation(cg, NSPoint{at.X - (got.X - want.X), at.Y + (got.Y - want.Y)})
+				ev = send(class("NSEvent"), "eventWithCGEvent:", cg)
+			}
+			if ev == 0 || sendInt(ev, "type") != int(typ) || sendInt(ev, "buttonNumber") != int(button) || !near(msgPoint(ev, sel("locationInWindow"))) {
+				return
+			}
+			send(w.win, "sendEvent:", uintptr(ev))
+		}
+		ok = true
+	})
+	return ok
+}
+
 // TestPinch pinches a touchpad at a point of a window showing native UI
 // (top-left origin, in points), growing the content by magnification, as
 // a magnify event of macOS says it. It reports false when the event it

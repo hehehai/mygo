@@ -702,11 +702,8 @@ func (s *surface) forwardMouse(m uint32, wp, lp uintptr) bool {
 	}
 	var data uint32
 	keys := uintptr(loword(wp))
-	switch m {
-	case wmMouseWheel, wmMouseHWheel:
+	if m == wmMouseWheel || m == wmMouseHWheel {
 		data = uint32(int32(int16(hiword(wp))))
-	case wmXButtonDown, wmXButtonUp, wmXButtonDblClk:
-		data = uint32(hiword(wp))
 	}
 	switch m {
 	case wmMouseMove:
@@ -719,7 +716,7 @@ func (s *surface) forwardMouse(m uint32, wp, lp uintptr) bool {
 			s.tracking = true
 		}
 		s.mouseMoved(lp)
-	case wmLButtonDown, wmLButtonDblClk, wmRButtonDown, wmRButtonDblClk, wmMButtonDown, wmMButtonDblClk, wmXButtonDown, wmXButtonDblClk:
+	case wmLButtonDown, wmLButtonDblClk, wmRButtonDown, wmRButtonDblClk, wmMButtonDown, wmMButtonDblClk:
 		if s.webCapture == nil {
 			s.webCapture = v
 			procSetCapture.Call(s.hwnd)
@@ -731,9 +728,7 @@ func (s *surface) forwardMouse(m uint32, wp, lp uintptr) bool {
 		case wmMButtonDown, wmMButtonDblClk:
 			button = 2
 		}
-		if m != wmXButtonDown && m != wmXButtonDblClk {
-			s.send(platform.SurfaceEvent{Kind: platform.WebViewPress, X: x, Y: y, Button: button, Mods: mods()})
-		}
+		s.send(platform.SurfaceEvent{Kind: platform.WebViewPress, X: x, Y: y, Button: button, Mods: mods()})
 		if !v.focused {
 			v.focusWebView()
 		}
@@ -742,7 +737,7 @@ func (s *surface) forwardMouse(m uint32, wp, lp uintptr) bool {
 	local := uintptr(uint32(lx)) | uintptr(uint32(ly))<<32
 	comCall(v.comp, compSendMouseInput, uintptr(m), keys, uintptr(data), local)
 	switch m {
-	case wmLButtonUp, wmRButtonUp, wmMButtonUp, wmXButtonUp:
+	case wmLButtonUp, wmRButtonUp, wmMButtonUp:
 		if keys&(0x01|0x02|0x10|0x20|0x40) == 0 { // MK_LBUTTON, MK_RBUTTON, MK_MBUTTON, MK_XBUTTON1, MK_XBUTTON2
 			s.webCapture = nil
 			procReleaseCapture.Call()

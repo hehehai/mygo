@@ -69,6 +69,8 @@ func sideButton(w *mygo.Window, back bool) bool {
 	return fake(func() bool { return linux.TestSideButton(w.NativeHandle(), back) })
 }
 
+func sideButtonAt(*mygo.Window, float64, float64, bool) bool { return false }
+
 // pinch pinches the touchpad at (x, y) by scale with GDK's events, which
 // only Wayland makes.
 func pinch(w *mygo.Window, x, y, scale float64) (got float64, ok bool) {

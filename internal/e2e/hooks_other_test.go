@@ -32,6 +32,8 @@ func drag(*mygo.Window, [][2]float64) bool { return false }
 
 func sideButton(*mygo.Window, bool) bool { return false }
 
+func sideButtonAt(*mygo.Window, float64, float64, bool) bool { return false }
+
 func pinch(*mygo.Window, float64, float64, float64) (float64, bool) { return 0, false }
 
 func wheel(*mygo.Window, float64, float64) bool { return false }

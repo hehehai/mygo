@@ -9,6 +9,13 @@ Base: upstream `v1.0.0-beta.17` since `v1.0.0-beta.17-actnow.1` (before it, `v1.
     git fetch upstream --tags
     git rebase --onto <new upstream tag> v1.0.0-beta.17 <branch>
 
+## `v1.0.0-beta.17-actnow.15`
+
+Origin: Refto (Act) thread #236 (2027-01-01, a Windows user's feedback): reading an article (a saved page or post, shown in an embedded web view), the mouse alone had no way back to the list — the side buttons did nothing there. MyGo turns a mouse's back and forward buttons into `KeyBack`/`KeyForward` over the content (macOS `otherMouseDown:` buttons 3/4 in `surface.go`, Windows `WM_XBUTTONUP`), but over an embedded web view they never reached the surface: on macOS AppKit sends them to the `WKWebView` (or a native module's view, as Refto's `PDFView`), which keeps them; on Windows the surface forwarded `WM_XBUTTON*` to the WebView2 composition controller.
+
+- **Side buttons over a web view or a module's view are the content's** — macOS: the window's `sendEvent:` (`viewEvent`, `internal/darwin/view_events.go`) hands an other-mouse down/up with button number 3 or 4 whose point is over a placed web view (`surface.webViewAt`: a `WKWebView` or a native module's view) to `surface.sideButton`, as the surface's own `otherMouseDown:` does, before AppKit routes it; Windows: `surface.message` no longer hands `WM_XBUTTONDOWN/DBLCLK/UP` to `forwardMouse` (`internal/windows/surface.go`), so they reach the surface's own `KeyBack`/`KeyForward` on release (the X-button branches of `forwardMouse` are gone). A page inside a web view no longer sees buttons 4/5 (WebView2 went through its own history with them; WebKit did nothing).
+  - Test hooks: `darwin.TestSideButtonAt` (through the window's `sendEvent:` at a point), `windows.TestSideButtonAt` (the messages at a point). Test: `internal/e2e` `TestSideButtonsOverWebView` (a router whose page is a web view goes back and forward with the side buttons pressed over it).
+
 ## `v1.0.0-beta.17-actnow.14`
 
 Origin: Refto (Act) thread #232 (2027-01-01, a user's screenshot): Settings → Shortcuts, a shortcut's keys clicked to record new ones, then Escape — meant to cancel the recording — closed the whole Settings dialog. Refto's recorder took keys with `OnKey` on its button, which sees a key only while that button has the focus; Escape that reaches no focused element is the dialog's (`escapeLayer`), and the menus' key equivalents come before the window on a Mac.

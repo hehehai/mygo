@@ -15,7 +15,12 @@ package darwin
 //   - where the content paints over the view, the view does not set the
 //     cursor (Refto #210): the cursor updates of its tracking areas are
 //     dropped there and the content's cursor stays, set again after a
-//     move the view heard (a view may set its cursor as the mouse moves).
+//     move the view heard (a view may set its cursor as the mouse moves);
+//   - a mouse's side buttons over a web view or a module's view go to the
+//     content, as KeyBack and KeyForward, as over its own elements
+//     (sideButtonOverView): WebKit and PDFKit kept them, doing nothing
+//     (Refto #236: an article in a web view, the mouse alone could not go
+//     back to the list).
 //
 // A gesture's events held until it is decided go to the view through
 // sendEvent: again (replay), which passes them on.
@@ -29,6 +34,8 @@ import (
 // NSEventType values the views' events are of.
 const (
 	evMouseMoved   = 5
+	evOtherDown    = 25
+	evOtherUp      = 26
 	evCursorUpdate = 17
 	evScrollWheel  = 22
 	evMagnify      = 30
@@ -55,11 +62,18 @@ func viewEvent(win, ev id, super func(id)) bool {
 		return false
 	}
 	w := b.byNSWindow[win]
-	if w == nil || w.replaying > 0 || w.surface == nil || !w.showsViews() {
+	if w == nil || w.replaying > 0 || w.surface == nil {
+		return false
+	}
+	typ := sendInt(ev, "type")
+	if (typ == evOtherDown || typ == evOtherUp) && w.surface.sideButtonOverView(ev, typ == evOtherDown) {
+		return true
+	}
+	if !w.showsViews() {
 		return false
 	}
 	s := w.surface
-	switch sendInt(ev, "type") {
+	switch typ {
 	case evMouseMoved:
 		super(ev)
 		if x, y := s.location(ev); s.coveredView(x, y) != nil {
@@ -113,6 +127,26 @@ func viewEvent(win, ev id, super func(id)) bool {
 		return true
 	}
 	return false
+}
+
+// sideButtonOverView sends ev, a mouse's other button pressed or let go,
+// to the content as a side button, as the surface's own otherMouseDown:
+// does, where it is the back or forward button (3 or 4) over a web view
+// or a view of a native module, and reports whether it did.
+func (s *surface) sideButtonOverView(ev id, down bool) bool {
+	n := sendInt(ev, "buttonNumber")
+	if n != 3 && n != 4 || len(s.placed) == 0 {
+		return false
+	}
+	if s.webViewAt(s.location(ev)) == nil {
+		return false
+	}
+	kind := platform.PointerUp
+	if down {
+		kind = platform.PointerDown
+	}
+	s.sideButton(kind, n == 3, eventMods(ev))
+	return true
 }
 
 // showsViews reports whether the window has views of native modules.
