@@ -495,6 +495,15 @@ type ScrollEvent struct {
 	// free-spinning one's too, which scrolls by fractions of a notch and
 	// is not Precise — or a touchpad. ScrollDeviceUnknown elsewhere.
 	Device ScrollDevice
+	// Notches is how many notches of a mouse's wheel the scroll turned,
+	// signed as DX or DY (whichever moved; DY > 0 is a notch toward the
+	// user), fractions of one for a high-resolution wheel: where the
+	// platform tells (Windows), for a scroll that is not Precise; 0
+	// elsewhere (macOS, touchpads). A notch's distance follows the
+	// system's lines a notch (Windows: 3 lines ≈ 100 DIPs by default), so
+	// what goes a step a notch (a zoom, a volume) counts Notches rather
+	// than DX, DY.
+	Notches float32
 }
 
 // ScrollDevice is the device a scroll came from (ScrollEvent.Device).

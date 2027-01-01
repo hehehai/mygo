@@ -9,6 +9,13 @@ Base: upstream `v1.0.0-beta.17` since `v1.0.0-beta.17-actnow.1` (before it, `v1.
     git fetch upstream --tags
     git rebase --onto <new upstream tag> v1.0.0-beta.17 <branch>
 
+## `v1.0.0-beta.17-actnow.17`
+
+Origin: Refto (Act) thread #239 batch C (2027-01-02, the Windows input audit's items 5 and 10): zooming a step a wheel's notch followed the system's "lines to scroll" (10 lines made a notch ×2.3 where 3 made it ×1.28), and a high-resolution wheel's fractions of a notch each zoomed a whole step.
+
+- **`ScrollEvent.Notches`** (`ui/hooks.go`; `platform.SurfaceEvent.Notches`; Windows `wheel_state.go`): how many notches of a mouse's wheel the scroll turned, signed as `DX` or `DY` (whichever moved), fractions of one for a high-resolution wheel (`delta / WHEEL_DELTA`), for a scroll that is not `Precise`; 0 for a touchpad's and where the platform does not tell (macOS, Linux). What goes a step a notch (a zoom, a volume) counts it rather than the distance, which is `lines × 33` DIPs a notch. `Tester.SendScroll` passes it.
+  - Test: `TestWheelNotches` (a notch whatever the lines, a quarter, Shift and the tilt wheel sideways with their sign, none for a touchpad or an unknown source's fractions).
+
 ## `v1.0.0-beta.17-actnow.16`
 
 Origin: Refto (Act) thread #239 batch B (2027-01-01, the Windows input audit `downloads/windows-input-audit-0101`, items 1, 4 and 9): typing with AltGr, a high-resolution mouse wheel, Alt with the mouse, Shift with the wheel, Alt's character codes. macOS is untouched (all of it is `internal/windows`, plus a field the other backends leave zero).

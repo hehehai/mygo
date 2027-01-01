@@ -418,3 +418,33 @@ func TestWheelShiftSideways(t *testing.T) {
 		t.Fatalf("the tilt wheel with Shift: %+v, want DX 99", ev)
 	}
 }
+
+func TestWheelNotches(t *testing.T) {
+	var ws wheelState
+	t0 := time.Date(2027, 1, 2, 12, 0, 0, 0, time.UTC)
+	for i, c := range []struct {
+		horizontal bool
+		delta      int16
+		shift      uint16
+		device     uint32
+		lines      int
+		want       float64
+		dy         bool
+	}{
+		{false, 120, 0, imdtMouse, 3, -1, true},   // a notch away from the user: up
+		{false, -120, 0, imdtMouse, 10, 1, true},  // the system's 10 lines a notch: still one
+		{false, -30, 0, imdtMouse, 3, 0.25, true}, // a high-resolution wheel's quarter
+		{false, -240, wheelMkShift, imdtMouse, 3, 2, false},
+		{true, 120, 0, imdtMouse, 3, 1, false},
+		{false, -24, 0, imdtTouchpad, 3, 0, true}, // a touchpad has none
+		{false, -24, 0, 0, 3, 0, true},            // nor an unknown source's fractions (Precise)
+	} {
+		ev := ws.handleWheel(t0.Add(time.Duration(i)*time.Second), c.horizontal, c.delta, c.shift, false, c.device, 0, 0, c.lines, 0).events[0]
+		if ev.Notches != c.want {
+			t.Errorf("case %d: Notches %v, want %v (%+v)", i, ev.Notches, c.want, ev)
+		}
+		if c.want != 0 && c.dy && (ev.DY > 0) != (ev.Notches > 0) || c.want != 0 && !c.dy && (ev.DX > 0) != (ev.Notches > 0) {
+			t.Errorf("case %d: Notches %v not signed as the distance (%+v)", i, ev.Notches, ev)
+		}
+	}
+}

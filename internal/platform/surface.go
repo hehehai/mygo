@@ -846,6 +846,11 @@ type SurfaceEvent struct {
 	// Device is what a PointerScroll came from, where the platform tells
 	// (Windows): a mouse's wheel, notched or free-spinning, or a touchpad.
 	Device ScrollDevice
+	// Notches is how many notches of a mouse's wheel a PointerScroll
+	// turned, fractions of one for a high-resolution wheel, signed as DX
+	// or DY (whichever moved): where the platform tells (Windows), for a
+	// scroll that is not Precise; 0 elsewhere.
+	Notches float64
 	// Scale is PointerZoom's, and Rotation the radians clockwise two fingers
 	// turned since the last, on touch screens.
 	Scale, Rotation float64

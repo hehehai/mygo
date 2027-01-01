@@ -163,13 +163,19 @@ func (w *wheelState) handleWheel(now time.Time, horizontal bool, delta int16, wP
 		Precise: precise,
 		Device:  scrollDevice(device),
 	}
+	// A mouse's notches, signed as the distance: a step a notch whatever
+	// the system's lines a notch (zooms, volumes).
+	notches := 0.0
+	if !precise {
+		notches = float64(delta) / wheelDelta
+	}
 	switch {
 	case horizontal:
-		ev.DX = dist
+		ev.DX, ev.Notches = dist, notches
 	case !precise && wParamLow&wheelMkShift != 0: // Shift: sideways, down to the right
-		ev.DX = -dist
+		ev.DX, ev.Notches = -dist, -notches
 	default:
-		ev.DY = -dist
+		ev.DY, ev.Notches = -dist, -notches
 	}
 	res.events[res.n] = ev
 	res.n++
