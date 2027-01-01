@@ -276,9 +276,7 @@ func (r *shortcutRecorder) start() {
 	r.held.Set(e.mods & (Super | Ctrl | Alt | Shift))
 	r.recording.Set(true)
 	r.field.Focus()
-	if h, ok := e.host.(keyCaptureHost); ok {
-		h.captureKeys(true)
-	}
+	e.syncKeyCapture()
 	r.c.Announce(l10n.PressShortcut())
 	if r.onRecord != nil {
 		r.onRecord(true)
@@ -293,9 +291,7 @@ func (r *shortcutRecorder) stop() {
 	e := r.c.e
 	if w := e.recorder.(*recorderWindow); w.active == r {
 		w.active = nil
-		if h, ok := e.host.(keyCaptureHost); ok {
-			h.captureKeys(false)
-		}
+		e.syncKeyCapture()
 	}
 	r.recording.Set(false)
 	r.held.Set(0)

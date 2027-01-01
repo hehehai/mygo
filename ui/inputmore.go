@@ -47,6 +47,9 @@ type inputState struct {
 	observing    int
 	// overlayList is the overlays' shortcuts (OverlayShortcut).
 	overlayList *[]*overlayShortcut
+	// captures are the elements taking the window's keys first
+	// (CaptureKeys), the last made last.
+	captures []*keyCapture
 	// owners are told, by element, whether the focus is theirs as it
 	// moves (followFocusOwned).
 	owners map[nodeID]func(bool)

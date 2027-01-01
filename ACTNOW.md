@@ -9,6 +9,13 @@ Base: upstream `v1.0.0-beta.17` since `v1.0.0-beta.17-actnow.1` (before it, `v1.
     git fetch upstream --tags
     git rebase --onto <new upstream tag> v1.0.0-beta.17 <branch>
 
+## `v1.0.0-beta.17-actnow.14`
+
+Origin: Refto (Act) thread #232 (2027-01-01, a user's screenshot): Settings → Shortcuts, a shortcut's keys clicked to record new ones, then Escape — meant to cancel the recording — closed the whole Settings dialog. Refto's recorder took keys with `OnKey` on its button, which sees a key only while that button has the focus; Escape that reaches no focused element is the dialog's (`escapeLayer`), and the menus' key equivalents come before the window on a Mac.
+
+- **`Element.CaptureKeys(fn func(KeyEvent) bool)`** (`ui/capturekeys.go`; `engine.key` and `engine.rawKey` ask it first, after a gesture's Escape): while the element shows, fn sees every key before the focus and its parents, the overlays' shortcuts, Escape closing the layer on top, the window's shortcuts — and, through the host's key capture (`keyCaptureHost.captureKeys`, the one `ShortcutRecorder` uses), before the menus' key equivalents on a Mac. A key fn leaves (Tab) goes on as without it. The last shown element made so takes the keys; it lasts as long as the element (as `OverlayShortcut`). `ShortcutRecorder`'s start and stop share the host's capture through `engine.syncKeyCapture` (on while either wants it).
+  - Tests: `TestCaptureKeysInDialog` (Escape cancels the capture and keeps the dialog; a second Escape closes it; Cmd+K and Delete go to it, not the window's shortcut, with the focus elsewhere; Tab goes on), `TestCaptureKeysLastShownWins`; `TestShortcutRecorder*` unchanged.
+
 ## `v1.0.0-beta.17-actnow.13`
 
 Origin: Refto (Act) thread #188 (2026-12-31, the notch shelf's watcher: one timer, not the app's own guard beside MyGo's).

@@ -413,6 +413,9 @@ type engine struct {
 	// recorder is the window's shortcut recorders, a *recorderWindow
 	// once one is made (shortcutrecorder.go).
 	recorder any
+	// keysCaptured says the host gives the window the keys before the
+	// menus (CaptureKeys, a ShortcutRecorder recording: syncKeyCapture).
+	keysCaptured bool
 	// drawnMenus draws the menus of ContextMenu and Element.Menu in the
 	// window (SetMenuPresentation).
 	drawnMenus bool

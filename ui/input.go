@@ -1525,6 +1525,9 @@ func (e *engine) setFocus(id nodeID, keyboard bool) {
 // and reports whether one did. It goes nowhere else in the window.
 func (e *engine) rawKey(k KeyEvent) bool {
 	e.setMods(k.Mods)
+	if e.captureKey(k) {
+		return true
+	}
 	took := false
 	e.chain(e.focused, func(a nodeID) bool {
 		if x := e.ext[a]; x != nil && x.more.onKey != nil {
@@ -1538,6 +1541,12 @@ func (e *engine) rawKey(k KeyEvent) bool {
 func (e *engine) key(k KeyEvent) bool {
 	e.setMods(k.Mods)
 	if k.Key == KeyEscape && e.gesture != nil && e.gesture.escape() {
+		return true
+	}
+	// An element capturing keys (a shortcut recorder listening) takes
+	// them before the focus, the overlays, Escape closing a dialog and
+	// the shortcuts (CaptureKeys).
+	if e.captureKey(k) {
 		return true
 	}
 	if e.spatial != nil && e.spatial.key(k, true) {
