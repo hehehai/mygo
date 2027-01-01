@@ -87,7 +87,12 @@ func (w *wheelState) isPinch(horizontal bool, delta int16, wParamLow uint16, phy
 
 // handleWheel processes a WM_MOUSEWHEEL (horizontal=false) or
 // WM_MOUSEHWHEEL (horizontal=true) message at DIP position (x, y).
-func (w *wheelState) handleWheel(now time.Time, horizontal bool, delta int16, wParamLow uint16, physicalCtrl, touchpad bool, x, y float64, lines int, mods platform.Modifiers) wheelResult {
+//
+// device is the message's source (INPUT_MESSAGE_SOURCE's deviceType,
+// 0 where Windows does not tell). A mouse's vertical wheel with Shift
+// scrolls sideways, as on macOS (AppKit turns it so) and in browsers: DX,
+// Shift still in Mods.
+func (w *wheelState) handleWheel(now time.Time, horizontal bool, delta int16, wParamLow uint16, physicalCtrl bool, device uint32, x, y float64, lines int, mods platform.Modifiers) wheelResult {
 	var res wheelResult
 	if delta == 0 {
 		if ev, kill, ok := w.endPinch(); ok || kill {
@@ -140,11 +145,11 @@ func (w *wheelState) handleWheel(now time.Time, horizontal bool, delta int16, wP
 		}
 	}
 
-	fine := touchpad || int(delta)%wheelDelta != 0
+	fine := wheelPrecise(delta, device)
 	if fine {
 		w.preciseUntil = now.Add(preciseStickyWindow)
 	}
-	precise := fine || (!w.preciseUntil.IsZero() && !now.After(w.preciseUntil))
+	precise := fine || device != imdtMouse && !w.preciseUntil.IsZero() && !now.After(w.preciseUntil)
 
 	if lines <= 0 {
 		lines = 3
@@ -156,15 +161,58 @@ func (w *wheelState) handleWheel(now time.Time, horizontal bool, delta int16, wP
 		Y:       y,
 		Mods:    mods,
 		Precise: precise,
+		Device:  scrollDevice(device),
 	}
-	if horizontal {
+	switch {
+	case horizontal:
 		ev.DX = dist
-	} else {
+	case !precise && wParamLow&wheelMkShift != 0: // Shift: sideways, down to the right
+		ev.DX = -dist
+	default:
 		ev.DY = -dist
 	}
 	res.events[res.n] = ev
 	res.n++
 	return res
+}
+
+// The devices of INPUT_MESSAGE_SOURCE (deviceType) a wheel message comes
+// from.
+const (
+	imdtMouse    = 0x02 // IMDT_MOUSE
+	imdtTouchpad = 0x10 // IMDT_TOUCHPAD
+)
+
+// wheelPrecise reports whether a wheel message of delta from device
+// scrolls by pixels, as a touchpad does, rather than by a wheel's notches
+// (Precise). A touchpad does, even when its driver sends whole notches
+// (multiples of WHEEL_DELTA) as a mouse wheel would: Windows still names
+// the touchpad. A mouse's wheel does not, even when it sends fractions of
+// a notch: a high-resolution or free-spinning wheel (Logitech's MX, a
+// Surface mouse, smooth-scrolling drivers) is still a wheel, which zooms a
+// picture, turns a volume, steps a presentation (Refto #238 Top-4). A
+// fraction from a device Windows does not name (some touchpad drivers, a
+// virtual machine's forwarding, input injected) is a touchpad's, as it
+// was.
+func wheelPrecise(delta int16, device uint32) bool {
+	switch device {
+	case imdtTouchpad:
+		return true
+	case imdtMouse:
+		return false
+	}
+	return int(delta)%wheelDelta != 0
+}
+
+// scrollDevice is platform's name of device.
+func scrollDevice(device uint32) platform.ScrollDevice {
+	switch device {
+	case imdtMouse:
+		return platform.ScrollDeviceMouse
+	case imdtTouchpad:
+		return platform.ScrollDeviceTouchpad
+	}
+	return platform.ScrollDeviceUnknown
 }
 
 // endPinch ends an active synthetic pinch gesture (e.g. on focus loss,

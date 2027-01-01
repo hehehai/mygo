@@ -843,6 +843,9 @@ type SurfaceEvent struct {
 	Momentum bool
 	Swipe    bool
 	Phase    ScrollPhase
+	// Device is what a PointerScroll came from, where the platform tells
+	// (Windows): a mouse's wheel, notched or free-spinning, or a touchpad.
+	Device ScrollDevice
 	// Scale is PointerZoom's, and Rotation the radians clockwise two fingers
 	// turned since the last, on touch screens.
 	Scale, Rotation float64
@@ -947,6 +950,21 @@ const (
 	// ScrollCanceled ends a gesture that did not complete: the fingers
 	// lifted without scrolling, or the system took them.
 	ScrollCanceled
+)
+
+// ScrollDevice is the device a scroll came from (SurfaceEvent.Device).
+type ScrollDevice uint8
+
+const (
+	// ScrollDeviceUnknown: the platform does not tell (macOS, whose
+	// Precise already tells a touchpad's from a wheel's), or Windows does
+	// not know (input injected, some drivers).
+	ScrollDeviceUnknown ScrollDevice = iota
+	// ScrollDeviceMouse is a mouse's wheel, a high-resolution or
+	// free-spinning one's too, which sends fractions of a notch.
+	ScrollDeviceMouse
+	// ScrollDeviceTouchpad is a touchpad's fingers.
+	ScrollDeviceTouchpad
 )
 
 // PointerKind is the kind of device of a pointer event.

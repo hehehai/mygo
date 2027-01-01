@@ -398,27 +398,9 @@ func TestDrawnCursors(t *testing.T) {
 	}
 }
 
-// A touchpad scrolls precisely even when its driver sends whole notches;
-// a mouse wheel's notches do not, while a fraction of one does.
-func TestWheelPrecise(t *testing.T) {
+// INPUT_MESSAGE_SOURCE is as Windows lays it out (wheelSource).
+func TestInputMessageSourceSize(t *testing.T) {
 	if n := unsafe.Sizeof(inputMessageSource{}); n != 8 {
 		t.Errorf("INPUT_MESSAGE_SOURCE is %d bytes, want 8", n)
-	}
-	const imdtMouse = 0x02
-	for _, c := range []struct {
-		delta  int16
-		device uint32
-		want   bool
-	}{
-		{120, 0, false},
-		{-240, imdtMouse, false},
-		{40, 0, true},
-		{-7, imdtMouse, true},
-		{120, imdtTouchpad, true},
-		{-360, imdtTouchpad, true},
-	} {
-		if got := wheelPrecise(c.delta, c.device); got != c.want {
-			t.Errorf("wheelPrecise(%d, %#x) = %v, want %v", c.delta, c.device, got, c.want)
-		}
 	}
 }

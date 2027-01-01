@@ -639,36 +639,15 @@ func (s *surface) cancelPress() {
 // inputMessageSource is INPUT_MESSAGE_SOURCE.
 type inputMessageSource struct{ device, origin uint32 }
 
-// imdtTouchpad is IMDT_TOUCHPAD, the device of a touchpad's input.
-const imdtTouchpad = 0x10
-
-// wheelFromTouchpad reports whether Windows names a touchpad
-// (IMDT_TOUCHPAD) as the source of the wheel message being handled.
-func wheelFromTouchpad() bool {
+// wheelSource is the device Windows names as the source of the wheel
+// message being handled (INPUT_MESSAGE_SOURCE's deviceType: imdtMouse,
+// imdtTouchpad…), 0 where it does not tell.
+func wheelSource() uint32 {
 	var source inputMessageSource
 	if has(procGetCurrentInputMessageSource) {
 		if ok, _, _ := procGetCurrentInputMessageSource.Call(uintptr(unsafe.Pointer(&source))); ok != 0 {
-			return source.device == imdtTouchpad
+			return source.device
 		}
 	}
-	return false
-}
-
-// preciseWheel tells whether the wheel message being handled scrolls by
-// pixels, as a touchpad does, rather than by a mouse wheel's notches.
-func preciseWheel(delta int16) bool {
-	var source inputMessageSource
-	if has(procGetCurrentInputMessageSource) {
-		if ok, _, _ := procGetCurrentInputMessageSource.Call(uintptr(unsafe.Pointer(&source))); ok == 0 {
-			source = inputMessageSource{}
-		}
-	}
-	return wheelPrecise(delta, source.device)
-}
-
-// wheelPrecise is preciseWheel for a delta from device. Some touchpad
-// drivers send whole notches (multiples of WHEEL_DELTA) as a mouse wheel
-// would: Windows still names the touchpad as the message's source.
-func wheelPrecise(delta int16, device uint32) bool {
-	return device == imdtTouchpad || delta%120 != 0
+	return 0
 }

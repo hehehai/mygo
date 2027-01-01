@@ -196,6 +196,9 @@ type surface struct {
 	// held are the keys the content got pressed and not yet released,
 	// whose releases a menu's loop or an input method may take (liftKeys).
 	held platform.HeldKeys
+	// alt follows Alt's chords with the mouse and the keypad's character
+	// codes (altkeys_state.go).
+	alt altKeys
 
 	reconvert  *[2]int // the runes a reconversion replaces
 	dropTarget uintptr // IDropTarget
@@ -1134,6 +1137,13 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 		return 0, true
 	}
 	switch m {
+	case wmLButtonDown, wmLButtonDblClk, wmRButtonDown, wmRButtonDblClk, wmMButtonDown, wmMButtonDblClk,
+		wmXButtonDown, wmXButtonDblClk, wmMouseWheel, wmMouseHWheel, wmPointerDown:
+		// Alt held with the mouse is a chord, whose Alt let go of opens no
+		// menu (altKeys).
+		s.alt.mouse(mods()&platform.ModAlt != 0)
+	}
+	switch m {
 	// A mouse's side buttons over a web view stay the content's, which
 	// goes back and forward with them as over its own elements (below):
 	// WebView2 would go through the page's history, or leave them to a
@@ -1377,7 +1387,7 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 		if physicalShiftDown() {
 			wParamLow |= wheelMkShift
 		}
-		res := s.wheel.handleWheel(time.Now(), m == wmMouseHWheel, int16(hiword(wp)), wParamLow, physicalCtrlDown(), wheelFromTouchpad(), s.toDIP(pt.X), s.toDIP(pt.Y), wheelLines(), mods())
+		res := s.wheel.handleWheel(time.Now(), m == wmMouseHWheel, int16(hiword(wp)), wParamLow, physicalCtrlDown(), wheelSource(), s.toDIP(pt.X), s.toDIP(pt.Y), wheelLines(), mods())
 		switch res.timer {
 		case wheelTimerReset:
 			procSetTimer.Call(hwnd, timerPinchEnd, uintptr(pinchEndTimeout/time.Millisecond), 0)
@@ -1425,12 +1435,33 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 		}
 		captured := s.captured == wp
 		modifiers := mods()
+		if wp == vkMenu {
+			s.alt.altDown(lp&(1<<30) != 0)
+		}
 		if modifierKey(wp) {
 			s.send(platform.SurfaceEvent{Kind: platform.ModifiersChanged, Mods: modifiers})
 		}
+		typing := s.input.Active && !s.capture && !captured
+		// Keypad digits typed with Alt in a field type a character by its
+		// code, which the system brings as Alt goes up: they are no chord.
+		if typing && altCodeKey(wp, modifiers) {
+			s.alt.code, s.keyTaken = true, true
+			return 0, m == wmKeyDown
+		}
+		// AltGr, which is Ctrl+Alt, types in a field the character the
+		// layout makes, as }, \ or @ on a German one, rather than being a
+		// shortcut of the app's items or the content's: the key goes to
+		// the field as a plain one, whose text comes from WM_CHAR after it.
+		altGr := false
+		if typing && !modifierKey(wp) && modifiers&(platform.ModCtrl|platform.ModAlt) == platform.ModCtrl|platform.ModAlt {
+			if n, c := layoutChars(wp, lp); altGrTypes(modifiers, n, c) {
+				altGr = true
+				modifiers &^= platform.ModCtrl | platform.ModAlt
+			}
+		}
 		// The shortcuts of the app's own items run before the content,
 		// unless it records the keys pressed (CaptureKeys).
-		if !captured && s.menuShortcut(wp, false) {
+		if !captured && !altGr && s.menuShortcut(wp, false) {
 			return 0, true
 		}
 		rawTaken := false
@@ -1441,7 +1472,7 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 			rawTaken = s.rawKey(platform.RawKeyPressed, wp, lp, physical, modifiers)
 			s.keyTaken = rawTaken
 		}
-		if !s.keyTaken && !captured && !s.capture && s.menuShortcut(wp, true) {
+		if !s.keyTaken && !captured && !s.capture && !altGr && s.menuShortcut(wp, true) {
 			return 0, true
 		}
 		// Alt+F4, Alt+Space and F10 keep working, and Alt the menu bar, unless
@@ -1453,6 +1484,9 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 			s.captured = 0
 		}
 		modifiers := mods()
+		if s.alt.code && wp >= 0x60 && wp <= 0x69 {
+			return 0, m == wmKeyUp // a digit of Alt's character code
+		}
 		if modifierKey(wp) {
 			s.send(platform.SurfaceEvent{Kind: platform.ModifiersChanged, Mods: modifiers})
 		}
@@ -1469,7 +1503,11 @@ func (s *surface) message(hwnd uintptr, m uint32, wp, lp uintptr) (uintptr, bool
 			rawTaken = s.rawKey(platform.RawKeyReleased, wp, lp, physical, modifiers)
 		}
 		// Alt let go of alone opens the menu bar, unless the content
-		// records the keys.
+		// records the keys, or it ends a chord with the mouse, as Alt+wheel
+		// or Alt+drag: DefWindowProc counts no clicks.
+		if wp == vkMenu && s.alt.altUp() {
+			return 0, true
+		}
 		return 0, m == wmKeyUp || rawTaken || captured || s.capture
 	case wmSysChar:
 		if s.menuRan {

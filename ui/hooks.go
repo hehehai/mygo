@@ -490,7 +490,25 @@ type ScrollEvent struct {
 	// (macOS); GestureNone for a wheel or where the platform does not tell.
 	Gesture GesturePhase
 	Mods    Modifiers
+	// Device is what scrolled, where the platform tells (Windows: from
+	// the system's input source): a mouse's wheel — a high-resolution,
+	// free-spinning one's too, which scrolls by fractions of a notch and
+	// is not Precise — or a touchpad. ScrollDeviceUnknown elsewhere.
+	Device ScrollDevice
 }
+
+// ScrollDevice is the device a scroll came from (ScrollEvent.Device).
+type ScrollDevice uint8
+
+const (
+	// ScrollDeviceUnknown: the platform does not tell (macOS), or does not
+	// know (input injected, some drivers).
+	ScrollDeviceUnknown = ScrollDevice(platform.ScrollDeviceUnknown)
+	// ScrollDeviceMouse is a mouse's wheel.
+	ScrollDeviceMouse = ScrollDevice(platform.ScrollDeviceMouse)
+	// ScrollDeviceTouchpad is a touchpad's fingers.
+	ScrollDeviceTouchpad = ScrollDevice(platform.ScrollDeviceTouchpad)
+)
 
 // ScrollPhase is where a scroll is in the gesture of the fingers on a
 // touchpad (ScrollEvent.Phase). macOS tells it, Windows of a precision
