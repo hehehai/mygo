@@ -932,6 +932,21 @@ func equal(a, b []float64) bool {
 	return true
 }
 
+// layerTakes reports whether id paints through a layer of its own and
+// m's tracks move only what that layer takes (its pose, its opacity, its
+// place): what is inside it paints the same.
+func (e *engine) layerTakes(id nodeID, m *motionState) bool {
+	if !e.layered(id) {
+		return false
+	}
+	for prop, t := range m.tracks {
+		if t != nil && prop != propPose && prop != propTransforms && prop != propOpacity && prop != propPosition && prop != propDrag {
+			return false
+		}
+	}
+	return true
+}
+
 // startMoving has the frames move the tracks of id.
 func (e *engine) startMoving(id nodeID, m *motionState) {
 	n := e.n(id)
@@ -941,7 +956,14 @@ func (e *engine) startMoving(id nodeID, m *motionState) {
 		e.moving = append(e.moving, movingRef{id, n.gen})
 		e.overflowUp(id)
 	}
-	e.markTree(id, dirtyPaint)
+	if e.layerTakes(id, m) {
+		// In a layer, which takes its pose and opacity: what is inside it
+		// paints the same (Refto #230: a card kept by Cache, posed as a
+		// gesture scaled it, drew its layer again as the motion began).
+		e.mark(id, dirtyRedraw)
+	} else {
+		e.markTree(id, dirtyPaint)
+	}
 	if m.tracks[propSize] != nil || m.tracks[propCollapse] != nil {
 		e.relayout(id)
 	}
