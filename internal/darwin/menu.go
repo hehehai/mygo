@@ -99,6 +99,7 @@ func registerMenuTarget() {
 	}
 	classDef("MyGoMenuTarget", "NSObject", nil, []objc.MethodDef{
 		method("mygoMenuItemClicked:", func(self id, _ objc.SEL, item id) {
+			tracef("menu item clicked (the event %.1f ms old)", eventAge(send(theBackend.app, "currentEvent")))
 			theBackend.h.MenuItemClicked(sendInt(item, "tag"))
 		}),
 		method("mygoContextItemClicked:", contextItemClicked),

@@ -1,7 +1,10 @@
 package mygo
 
 import (
+	"fmt"
+	"os"
 	"sync"
+	"time"
 )
 
 // mainLoop is a FIFO of functions waiting to run on the main thread. The
@@ -14,6 +17,10 @@ type mainLoop struct {
 
 var loop mainLoop
 
+// traceLoop (MYGO_TRACE_FRAMES, internal/darwin's frametrace.go) writes
+// when a function is posted and when it runs.
+var traceLoop = os.Getenv("MYGO_TRACE_FRAMES") != ""
+
 // post schedules fn on the main thread. It reports false when the event
 // loop has already shut down and fn will never run.
 func (l *mainLoop) post(fn func()) bool {
@@ -25,6 +32,9 @@ func (l *mainLoop) post(fn func()) bool {
 	l.queue = append(l.queue, fn)
 	first := len(l.queue) == 1
 	l.mu.Unlock()
+	if traceLoop {
+		fmt.Fprintf(os.Stderr, "mygo-trace: %d posted (first %v)\n", time.Now().UnixMicro(), first)
+	}
 	if first {
 		backend().Signal()
 	}
@@ -49,6 +59,9 @@ func (l *mainLoop) drain() {
 		l.mu.Unlock()
 		if more {
 			backend().Signal()
+		}
+		if traceLoop {
+			fmt.Fprintf(os.Stderr, "mygo-trace: %d posted runs\n", time.Now().UnixMicro())
 		}
 		fn()
 	}

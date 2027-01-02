@@ -519,6 +519,7 @@ func (s *surface) RequestFrame() {
 	if s.link != 0 && sendBool(s.w.win, "isVisible") {
 		switch {
 		case s.linkRunning:
+			tracef("request: link running")
 			s.due = true
 		case time.Since(s.lastFrame) > 2*s.refresh() && (s.visible() || !s.drawn):
 			// After a pause, the frame draws at once, in this pass of the
@@ -527,17 +528,20 @@ func (s *surface) RequestFrame() {
 			// hidden windows too. The first frame draws at once all the
 			// same: the link does not tick for a window made hidden, which
 			// that frame makes ready to show (OnReadyToShow).
+			tracef("request: at once (%.1f ms since the last frame)", float64(time.Since(s.lastFrame).Microseconds())/1000)
 			s.drawSoon()
 		default:
 			// Frames that follow each other draw at the display's
 			// refreshes; the link keeps running while they come, rather
 			// than pausing after each, which costs a call to the window
 			// server.
+			tracef("request: link woken (%.1f ms since the last frame)", float64(time.Since(s.lastFrame).Microseconds())/1000)
 			s.due, s.linkRunning = true, true
 			send(s.link, "setPaused:", 0)
 		}
 		return
 	}
+	tracef("request: no link (timer)")
 	if s.timing {
 		return
 	}
@@ -661,6 +665,8 @@ func (s *surface) FrameNow() {
 // draws what the one left would have, and the content draws that one no
 // more: deferred holds only while the last frame sent was left.
 func (s *surface) frameNow(paced bool) {
+	tracef("frame begins (paced %v)", paced)
+	defer tracef("frame ends")
 	s.resized = false
 	s.framePass = caPass
 	armPass()
@@ -1656,6 +1662,7 @@ func registerSurfaceClass() {
 		}),
 		method("mygoTick:", func(self id, _ objc.SEL, link id) {
 			s := b().surfaceOf(self)
+			tracef("tick due %v", s != nil && (s.due || s.deferred))
 			if s == nil || !s.due && !s.deferred {
 				// No frame was asked for since the last refresh, nor
 				// does the content wait to draw the last one.
@@ -1667,6 +1674,7 @@ func registerSurfaceClass() {
 			}
 			s.due = false
 			if sendBool(send(self, "layer"), "needsDisplay") {
+				tracef("tick: the layer needs display, AppKit draws")
 				// AppKit displays the view in this pass, as after a
 				// resize (the view's needsDisplay tells nothing): the
 				// frame shows with the window's changes then.
@@ -1773,6 +1781,7 @@ func registerSurfaceClass() {
 			}
 		}),
 		method("keyDown:", func(self id, _ objc.SEL, ev id) {
+			tracef("keyDown age %.1f ms", eventAge(ev))
 			s := b().surfaceOf(self)
 			if s == nil {
 				return
