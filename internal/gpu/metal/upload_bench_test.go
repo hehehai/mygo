@@ -7,9 +7,6 @@ import (
 	"time"
 	"unsafe"
 
-	"github.com/ebitengine/purego"
-	"github.com/ebitengine/purego/objc"
-
 	"github.com/egoist/mygo/internal/scene"
 )
 
@@ -19,9 +16,6 @@ import (
 const (
 	upN, upW, upH = 50, 300, 300
 )
-
-// upSize is an MTLSize or MTLOrigin.
-type upSize struct{ A, B, C uint }
 
 func upPixels() [][]byte {
 	pix := make([][]byte, upN)
@@ -91,8 +85,6 @@ func benchBlit(b *testing.B, ring bool) {
 		b.Skip("no Metal:", err)
 	}
 	defer o.Release()
-	var copyFrom func(obj id, sel objc.SEL, buf id, off, bpr, bpi uint, size upSize, tex id, slice, level uint, origin upSize)
-	purego.RegisterFunc(&copyFrom, msgSend)
 	pix := upPixels()
 	b.SetBytes(upN * upW * upH * 4)
 	r := o.r
@@ -119,7 +111,8 @@ func benchBlit(b *testing.B, ring bool) {
 				send(desc, "setUsage:", usageShaderRead)
 				send(desc, "setStorageMode:", 2) // private
 				texs[i] = send(r.device, "newTextureWithDescriptor:", desc)
-				copyFrom(enc, sCopy, buf, uint(i*upW*upH*4), upW*4, upW*upH*4, upSize{upW, upH, 1}, texs[i], 0, 0, upSize{})
+				size, origin := mtlSize{upW, upH, 1}, mtlSize{}
+				msgCopyFromBuffer(enc, sCopy, buf, uint(i*upW*upH*4), upW*4, upW*upH*4, &size, texs[i], 0, 0, &origin)
 			}
 			send(enc, "endEncoding")
 			send(cb, "commit")

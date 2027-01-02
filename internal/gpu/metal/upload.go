@@ -23,10 +23,14 @@ var blitUploads = true
 // storagePrivate is MTLStorageModePrivate.
 const storagePrivate = 2
 
-// mtlSize is an MTLSize or an MTLOrigin, passed by value.
+// mtlSize is an MTLSize or an MTLOrigin.
 type mtlSize struct{ W, H, D uint }
 
-var msgCopyFromBuffer func(obj id, sel objc.SEL, buf id, off, bytesPerRow, bytesPerImage uint, size mtlSize, tex id, slice, level uint, origin mtlSize)
+// msgCopyFromBuffer sends the blit's copy. Its MTLSize and MTLOrigin, of
+// 24 bytes, go by pointer to a copy, as arm64 passes structs larger than
+// 16 bytes: the origin, past the registers, is on the stack, where purego
+// does not place structs.
+var msgCopyFromBuffer func(obj id, sel objc.SEL, buf id, off, bytesPerRow, bytesPerImage uint, size *mtlSize, tex id, slice, level uint, origin *mtlSize)
 
 // uploads are the blits of a frame's images, encoded as they upload.
 type uploads struct {
@@ -50,8 +54,9 @@ func (r *Renderer) stage(tex id, w, h int, pix []byte, stride int) bool {
 		r.up.cb = send(cb, "retain")
 		r.up.enc = send(send(cb, "blitCommandEncoder"), "retain")
 	}
+	size, origin := mtlSize{uint(w), uint(h), 1}, mtlSize{}
 	msgCopyFromBuffer(r.up.enc, sel("copyFromBuffer:sourceOffset:sourceBytesPerRow:sourceBytesPerImage:sourceSize:toTexture:destinationSlice:destinationLevel:destinationOrigin:"),
-		buf, 0, uint(stride), uint(n), mtlSize{uint(w), uint(h), 1}, tex, 0, 0, mtlSize{})
+		buf, 0, uint(stride), uint(n), &size, tex, 0, 0, &origin)
 	release(&buf) // the command buffer holds it until the GPU is done
 	return true
 }
