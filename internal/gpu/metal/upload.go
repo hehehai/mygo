@@ -120,7 +120,42 @@ func (r *Renderer) stage(tex id, w, h int, pix []byte, stride int) bool {
 		defer release(&buf) // the command buffer holds it until the GPU is done
 		r.tm.once += int64(n)
 	}
-	r.encodeBlit(tex, w, h, buf, off, stride)
+	r.encodeBlit(tex, 0, 0, w, h, buf, off, stride)
+	return true
+}
+
+// stageRegion copies the w×h pixels of bpp bytes at the start of src,
+// rows of stride bytes, into tex at (x, y), by the GPU: in the frame's
+// uploads, after what frames before it read of tex (the queue's order).
+func (r *Renderer) stageRegion(tex id, x, y, w, h, bpp int, src []byte, stride int) bool {
+	row := w * bpp
+	n := row * h
+	if n <= 0 || !r.beginUploads() {
+		return n <= 0
+	}
+	g := &r.up.ring
+	buf, off := id(0), 0
+	t0 := clock()
+	var dst []byte
+	if at, ok := g.take(r.inUse, r.otherInFlight(), n); ok {
+		buf, off = g.buf, at
+		dst = unsafe.Slice((*byte)(ptr(send(buf, "contents"))), g.size)[at : at+n]
+	} else {
+		dst = make([]byte, n)
+	}
+	for j := range h {
+		copy(dst[j*row:(j+1)*row], src[j*stride:j*stride+row])
+	}
+	if buf == 0 { // past the ring: a buffer of its own
+		buf = send(r.device, "newBufferWithBytes:length:options:", uintptr(unsafe.Pointer(&dst[0])), uintptr(n), 0)
+		if buf == 0 {
+			return false
+		}
+		defer release(&buf) // the command buffer holds it until the GPU is done
+		r.tm.once += int64(n)
+	}
+	since(&r.tm.copy, t0)
+	r.encodeBlit(tex, x, y, w, h, buf, off, row)
 	return true
 }
 
@@ -130,12 +165,12 @@ func (r *Renderer) blit(tex id, w, h int, buf id, off, stride int) bool {
 	if !r.beginUploads() {
 		return false
 	}
-	r.encodeBlit(tex, w, h, buf, off, stride)
+	r.encodeBlit(tex, 0, 0, w, h, buf, off, stride)
 	return true
 }
 
-func (r *Renderer) encodeBlit(tex id, w, h int, buf id, off, stride int) {
-	size, origin := mtlSize{uint(w), uint(h), 1}, mtlSize{}
+func (r *Renderer) encodeBlit(tex id, x, y, w, h int, buf id, off, stride int) {
+	size, origin := mtlSize{uint(w), uint(h), 1}, mtlSize{uint(x), uint(y), 0}
 	msgCopyFromBuffer(r.up.enc, sel("copyFromBuffer:sourceOffset:sourceBytesPerRow:sourceBytesPerImage:sourceSize:toTexture:destinationSlice:destinationLevel:destinationOrigin:"),
 		buf, uint(off), uint(stride), uint(stride*h), &size, tex, 0, 0, &origin)
 }
@@ -368,6 +403,18 @@ func (r *Renderer) newImageTexture(w, h int, pix []byte) imageTex {
 		release(&tex)
 	}
 	return imageTex{tex: tex, private: true}
+}
+
+// newPrivateTexture returns an owned w×h texture of format the GPU holds
+// alone, which pixels reach by blits.
+func (r *Renderer) newPrivateTexture(w, h int, format uint) id {
+	desc := send(class("MTLTextureDescriptor"), "texture2DDescriptorWithPixelFormat:width:height:mipmapped:", uintptr(format), uintptr(w), uintptr(h), 0)
+	if desc == 0 {
+		return 0
+	}
+	send(desc, "setUsage:", usageShaderRead)
+	send(desc, "setStorageMode:", storagePrivate)
+	return send(r.device, "newTextureWithDescriptor:", desc)
 }
 
 // noCopyUploads is whether pixels on pages of their own upload without a

@@ -1141,15 +1141,37 @@ func (r *Renderer) syncAtlas(t *texture, a *scene.Atlas, format uint) error {
 	}
 	if t.tex == 0 || t.gen != a.Generation() || t.w != a.W || t.h != a.H {
 		release(&t.tex)
-		if t.tex = r.newTexture(a.W, a.H, format, usageShaderRead, a.Pix, a.W*a.BPP); t.tex == 0 {
+		if blitUploads {
+			t.tex = r.newPrivateTexture(a.W, a.H, format)
+			if t.tex != 0 && !r.stageRegion(t.tex, 0, 0, a.W, a.H, a.BPP, a.Pix, a.W*a.BPP) {
+				release(&t.tex)
+			}
+		} else {
+			t.tex = r.newTexture(a.W, a.H, format, usageShaderRead, a.Pix, a.W*a.BPP)
+		}
+		if t.tex == 0 {
 			return errors.New("metal: cannot create an atlas texture")
 		}
-		t.w, t.h, t.gen, t.ver = a.W, a.H, a.Generation(), a.Version()
+		t.w, t.h, t.gen, t.ver, t.private = a.W, a.H, a.Generation(), a.Version(), blitUploads
 		return nil
 	}
 	rects, full := a.Changes(t.gen, t.ver)
 	if full {
 		rects = []image.Rectangle{image.Rect(0, 0, a.W, a.H)}
+	}
+	if t.private {
+		// By the GPU, after the frames in flight read the atlas as it
+		// was, in the queue's order: a frame waited for them, as long
+		// as the GPU took (25–48 ms, the first after the window came
+		// back from idle, Refto #230).
+		for _, rc := range rects {
+			src := a.Pix[(rc.Min.Y*a.W+rc.Min.X)*a.BPP:]
+			if !r.stageRegion(t.tex, rc.Min.X, rc.Min.Y, rc.Dx(), rc.Dy(), a.BPP, src, a.W*a.BPP) {
+				return errors.New("metal: cannot upload to an atlas texture")
+			}
+		}
+		t.ver = a.Version()
+		return nil
 	}
 	if len(rects) > 0 {
 		r.waitLast() // frames in flight read this texture
