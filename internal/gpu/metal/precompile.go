@@ -76,7 +76,7 @@ const precompiledFormat = pixelFormatBGRA8Unorm
 
 func (e *shaderEntry) make(src string) {
 	var errObj id
-	e.lib = send(shaders.device, "newLibraryWithSource:options:error:", nsString(src), 0, uintptr(unsafe.Pointer(&errObj)))
+	e.lib = sendp(shaders.device, "newLibraryWithSource:options:error:", nsString(src), 0, uintptr(unsafe.Pointer(&errObj)))
 	if e.lib == 0 {
 		e.err = fmt.Errorf("metal: cannot compile the shader: %s", describe(errObj))
 		return

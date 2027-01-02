@@ -137,7 +137,7 @@ var (
 	renderPass        id // MTLRenderPassDescriptor
 
 	// The selectors sent for each batch, looked up once.
-	selSetPipeline, selSetFragmentTexture, selSetScissorRects, selDraw objc.SEL
+	selSetPipeline, selSetFragmentTexture, selSetScissorRects, selDraw, selCopyFromBuffer objc.SEL
 
 	dispatchDataCreate, dispatchRelease uintptr
 
@@ -244,6 +244,7 @@ func load() error {
 		selSetFragmentTexture = sel("setFragmentTexture:atIndex:")
 		selSetScissorRects = sel("setScissorRects:count:")
 		selDraw = sel("drawPrimitives:vertexStart:vertexCount:instanceCount:baseInstance:")
+		selCopyFromBuffer = sel("copyFromBuffer:sourceOffset:sourceBytesPerRow:sourceBytesPerImage:sourceSize:toTexture:destinationSlice:destinationLevel:destinationOrigin:")
 		srgb, _, _ = purego.SyscallN(colorSpace, *(*uintptr)(ptr(name)))
 		extendedSRGB, _, _ = purego.SyscallN(colorSpace, *(*uintptr)(ptr(extendedName)))
 	})
@@ -266,29 +267,38 @@ func class(name string) id { return id(objc.GetClass(name)) }
 // ptr turns an address from native code into a pointer.
 func ptr(a uintptr) unsafe.Pointer { return *(*unsafe.Pointer)(unsafe.Pointer(&a)) }
 
-// send sends a message whose arguments are integers or pointers. Go
-// pointers converted in the call stay where they are until it returns
-// (go:uintptrescapes moves them to the heap).
-//
-//go:uintptrescapes
+// send sends a message whose arguments are integers, objects, or addresses
+// of memory that outlives the call (a renderer's field, pinned pixels). It
+// allocates nothing (msgcall.go). A Go pointer converted in the call
+// itself goes through sendp.
 func send(obj id, selector string, args ...uintptr) id {
 	var a [10]uintptr
 	a[0], a[1] = obj, uintptr(sel(selector))
 	n := copy(a[2:], args)
-	r, _, _ := purego.SyscallN(msgSend, a[:n+2]...)
-	return r
+	return msgCall(msgSend, a[:n+2])
 }
 
-// msg2 and msg5 send messages with a selector looked up already and two
-// or five integer arguments, for the calls of each batch: unlike send,
-// they make no copy of their arguments, which purego.SyscallN allocates
-// once.
+// sendp is send for the Go pointers converted in its call: they stay where
+// they are until it returns (go:uintptrescapes moves them to the heap, an
+// allocation each).
+//
+//go:uintptrescapes
+func sendp(obj id, selector string, args ...uintptr) id {
+	return send(obj, selector, args...)
+}
+
+// msg1, msg2 and msg5 send messages with a selector looked up already and
+// one, two or five integer arguments, for the calls of each batch.
+func msg1(obj id, selector objc.SEL, a uintptr) {
+	msgCall(msgSend, []uintptr{obj, uintptr(selector), a})
+}
+
 func msg2(obj id, selector objc.SEL, a, b uintptr) {
-	purego.SyscallN(msgSend, obj, uintptr(selector), a, b)
+	msgCall(msgSend, []uintptr{obj, uintptr(selector), a, b})
 }
 
 func msg5(obj id, selector objc.SEL, a, b, c, d, e uintptr) {
-	purego.SyscallN(msgSend, obj, uintptr(selector), a, b, c, d, e)
+	msgCall(msgSend, []uintptr{obj, uintptr(selector), a, b, c, d, e})
 }
 
 // setScissor sets the scissor rectangle of enc to sc. setScissorRects:count:
@@ -314,15 +324,15 @@ func pool(fn func()) {
 	// before popping it.
 	runtime.LockOSThread()
 	defer runtime.UnlockOSThread()
-	p, _, _ := purego.SyscallN(poolPush)
-	defer purego.SyscallN(poolPop, p)
+	p := msgCall(poolPush, nil)
+	defer msgCall(poolPop, []uintptr{p})
 	fn()
 }
 
 // nsString returns an autoreleased NSString.
 func nsString(s string) id {
 	b := append([]byte(s), 0)
-	return send(class("NSString"), "stringWithUTF8String:", uintptr(unsafe.Pointer(&b[0])))
+	return sendp(class("NSString"), "stringWithUTF8String:", uintptr(unsafe.Pointer(&b[0])))
 }
 
 // describe returns the description of an NSError.
@@ -451,6 +461,17 @@ type Renderer struct {
 	// scissor is the scissor rectangle setScissor sets last, which it
 	// passes by pointer.
 	scissor mtlScissorRect
+	// globals is the frame's size and gamut begin hands the shaders, by
+	// pointer, which must outlive the call (send).
+	globals [4]float32
+	// builds is what build hands the builder, made once, and the command
+	// buffer of the frame it builds.
+	builds struct {
+		cb      id
+		blurred func(*scene.Image, scene.Backdrop) uintptr
+		chroma  func(*scene.Image) uintptr
+		image   func(*scene.Image) uintptr
+	}
 	// lib is the library of the shader, which the pipelines of the classes
 	// of batches are made from as they are first used.
 	lib id
@@ -736,7 +757,7 @@ func (r *Renderer) makePipelines(f *formatState) (err error) {
 			lib = r.compiledLibrary()
 		}
 		if lib == 0 {
-			lib = send(r.device, "newLibraryWithSource:options:error:", nsString(src), 0, uintptr(unsafe.Pointer(&errObj)))
+			lib = sendp(r.device, "newLibraryWithSource:options:error:", nsString(src), 0, uintptr(unsafe.Pointer(&errObj)))
 		}
 		if lib == 0 {
 			return fmt.Errorf("metal: cannot compile the shader: %s", describe(errObj))
@@ -942,9 +963,9 @@ func (r *Renderer) specialized(lib id, fs string, cl uint32, continuous bool) (f
 				v = 1
 			}
 		}
-		send(values, "setConstantValue:type:atIndex:", uintptr(unsafe.Pointer(&v)), dataTypeBool, uintptr(i))
+		sendp(values, "setConstantValue:type:atIndex:", uintptr(unsafe.Pointer(&v)), dataTypeBool, uintptr(i))
 	}
-	fn = send(lib, "newFunctionWithName:constantValues:error:", nsString(fs), values, uintptr(unsafe.Pointer(&errObj)))
+	fn = sendp(lib, "newFunctionWithName:constantValues:error:", nsString(fs), values, uintptr(unsafe.Pointer(&errObj)))
 	return fn, errObj
 }
 
@@ -981,7 +1002,7 @@ func (r *Renderer) newClassPipeline(lib id, fs string, format uint, mode blendMo
 	send(ca, "setSourceAlphaBlendFactor:", src)
 	send(ca, "setDestinationAlphaBlendFactor:", blendOneMinusSrc1A)
 	var errObj id
-	pipe := send(r.device, "newRenderPipelineStateWithDescriptor:error:", desc, uintptr(unsafe.Pointer(&errObj)))
+	pipe := sendp(r.device, "newRenderPipelineStateWithDescriptor:error:", desc, uintptr(unsafe.Pointer(&errObj)))
 	if pipe == 0 {
 		return 0, fmt.Errorf("metal: cannot create the %s pipeline: %s", fs, describe(errObj))
 	}
@@ -1031,7 +1052,7 @@ func (r *Renderer) effectPipeline(e *scene.Effect) id {
 	}
 	if lib == 0 {
 		var errObj id
-		if lib = send(r.device, "newLibraryWithSource:options:error:", nsString(src), 0, uintptr(unsafe.Pointer(&errObj))); lib == 0 {
+		if lib = sendp(r.device, "newLibraryWithSource:options:error:", nsString(src), 0, uintptr(unsafe.Pointer(&errObj))); lib == 0 {
 			p.err = fmt.Errorf("metal: cannot compile the effect %s: %s", e.Name, describe(errObj))
 		}
 	}
@@ -1063,7 +1084,7 @@ func (r *Renderer) passPipeline(lib id, name string, format uint) (id, error) {
 	ca := send(send(desc, "colorAttachments"), "objectAtIndexedSubscript:", 0)
 	send(ca, "setPixelFormat:", uintptr(format))
 	var errObj id
-	pipe := send(r.device, "newRenderPipelineStateWithDescriptor:error:", desc, uintptr(unsafe.Pointer(&errObj)))
+	pipe := sendp(r.device, "newRenderPipelineStateWithDescriptor:error:", desc, uintptr(unsafe.Pointer(&errObj)))
 	if pipe == 0 {
 		return 0, fmt.Errorf("metal: cannot create the %s pipeline: %s", name, describe(errObj))
 	}
@@ -1093,7 +1114,7 @@ func (r *Renderer) libraryFromData(code []byte) id {
 	}
 	defer purego.SyscallN(dispatchRelease, data)
 	var errObj id
-	return send(r.device, "newLibraryWithData:error:", data, uintptr(unsafe.Pointer(&errObj)))
+	return sendp(r.device, "newLibraryWithData:error:", data, uintptr(unsafe.Pointer(&errObj)))
 }
 
 // flushTransactions commits the transaction Core Animation began itself
@@ -1493,11 +1514,17 @@ func (r *Renderer) drawInto(cb id, s *scene.Scene, target id, d *drawState) erro
 // built.
 func (r *Renderer) build(cb id, s *scene.Scene, d *drawState) (*scene.Scene, error) {
 	d.b.ClipSkip = true
-	d.b.SplitCorners() // only Metal's shader draws continuous corners
-	d.b.BlurredImage = func(img *scene.Image, bk scene.Backdrop) uintptr { return r.blurImage(cb, img, bk) }
-	d.b.Chroma = r.chromaTexture
-	s = d.b.Build(s, r.imageTexture)
+	d.b.SplitCorners()         // only Metal's shader draws continuous corners
+	if r.builds.image == nil { // made once: a closure a frame was an allocation a frame (Refto #230)
+		r.builds.blurred = func(img *scene.Image, bk scene.Backdrop) uintptr { return r.blurImage(r.builds.cb, img, bk) }
+		r.builds.chroma, r.builds.image = r.chromaTexture, r.imageTexture
+	}
+	r.builds.cb = cb
+	d.b.BlurredImage = r.builds.blurred
+	d.b.Chroma = r.builds.chroma
+	s = d.b.Build(s, r.builds.image)
 	d.b.BlurredImage, d.b.Chroma = nil, nil
+	r.builds.cb = 0
 	if err := r.syncStops(d); err != nil {
 		return nil, err
 	}
@@ -1624,7 +1651,7 @@ func (r *Renderer) drawBuilt(cb id, s *scene.Scene, target id, d *drawState, par
 		}
 		if want != st.pipe {
 			st.pipe = want
-			purego.SyscallN(msgSend, enc, uintptr(selSetPipeline), want)
+			msg1(enc, selSetPipeline, want)
 		}
 		if b.Image != 0 && b.Image != st.image {
 			st.image = b.Image
@@ -1738,12 +1765,12 @@ func (r *Renderer) begin(cb, target id, load uintptr, s *scene.Scene, b *gpu.Bui
 	send(enc, "setRenderPipelineState:", r.cur.pipeline)
 	// The frame's size, and whether its target keeps colors outside the
 	// sRGB gamut.
-	globals := [4]float32{float32(s.Width), float32(s.Height), 0, 0}
+	r.globals = [4]float32{float32(s.Width), float32(s.Height), 0, 0}
 	if b.Wide {
-		globals[2] = 1
+		r.globals[2] = 1
 	}
-	send(enc, "setVertexBytes:length:atIndex:", uintptr(unsafe.Pointer(&globals[0])), unsafe.Sizeof(globals), 1)
-	send(enc, "setFragmentBytes:length:atIndex:", uintptr(unsafe.Pointer(&globals[0])), unsafe.Sizeof(globals), 1)
+	send(enc, "setVertexBytes:length:atIndex:", uintptr(unsafe.Pointer(&r.globals[0])), unsafe.Sizeof(r.globals), 1)
+	send(enc, "setFragmentBytes:length:atIndex:", uintptr(unsafe.Pointer(&r.globals[0])), unsafe.Sizeof(r.globals), 1)
 	send(enc, "setFragmentSamplerState:atIndex:", r.sampler, 0)
 	send(enc, "setFragmentTexture:atIndex:", or(r.mask.tex, r.empty), 0)
 	send(enc, "setFragmentTexture:atIndex:", or(r.color.tex, r.empty), 1)
@@ -1789,7 +1816,7 @@ func (r *Renderer) clearArea(enc id, area gpu.Scissor) {
 	p := gpu.Pass{Down: 1}
 	send(enc, "setRenderPipelineState:", f.downPipe)
 	send(enc, "setFragmentTexture:atIndex:", or(f.clear, r.empty), 0)
-	send(enc, "setFragmentBytes:length:atIndex:", uintptr(unsafe.Pointer(&p)), unsafe.Sizeof(p), 0)
+	sendp(enc, "setFragmentBytes:length:atIndex:", uintptr(unsafe.Pointer(&p)), unsafe.Sizeof(p), 0)
 	r.setScissor(enc, area)
 	send(enc, "drawPrimitives:vertexStart:vertexCount:instanceCount:", primitiveTriStrip, 0, 4, 1)
 	send(enc, "setFragmentTexture:atIndex:", or(r.mask.tex, r.empty), 0)
@@ -1922,7 +1949,7 @@ func (r *Renderer) pass(cb, pipe, src, dst id, w, h int, p *gpu.Pass) error {
 	}
 	send(enc, "setRenderPipelineState:", pipe)
 	send(enc, "setFragmentTexture:atIndex:", src, 0)
-	send(enc, "setFragmentBytes:length:atIndex:", uintptr(unsafe.Pointer(p)), unsafe.Sizeof(*p), 0)
+	sendp(enc, "setFragmentBytes:length:atIndex:", uintptr(unsafe.Pointer(p)), unsafe.Sizeof(*p), 0)
 	r.setScissor(enc, gpu.Scissor{Right: int32(w), Bottom: int32(h)})
 	send(enc, "drawPrimitives:vertexStart:vertexCount:instanceCount:", primitiveTriStrip, 0, 4, 1)
 	send(enc, "endEncoding")

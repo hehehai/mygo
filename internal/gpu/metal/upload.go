@@ -47,6 +47,8 @@ type uploads struct {
 	held        [ringSize][]*pinnedPixels
 	linearAlign int
 	unified     int // unifiedMemory's: 0 not asked, 1 yes, 2 no
+	// size and origin are the blit's, which encodeBlit passes by pointer.
+	size, origin mtlSize
 }
 
 // stagingRing is the buffer the frames' pixels are copied into, one after
@@ -113,7 +115,7 @@ func (r *Renderer) stage(tex id, w, h int, pix []byte, stride int) bool {
 		copy(dst[off:off+n], pix[:n])
 		since(&r.tm.copy, t0)
 	} else { // past the ring: a buffer of its own
-		buf = send(r.device, "newBufferWithBytes:length:options:", uintptr(unsafe.Pointer(&pix[0])), uintptr(n), 0)
+		buf = sendp(r.device, "newBufferWithBytes:length:options:", uintptr(unsafe.Pointer(&pix[0])), uintptr(n), 0)
 		since(&r.tm.copy, t0)
 		if buf == 0 {
 			return false
@@ -148,7 +150,7 @@ func (r *Renderer) stageRegion(tex id, x, y, w, h, bpp int, src []byte, stride i
 		copy(dst[j*row:(j+1)*row], src[j*stride:j*stride+row])
 	}
 	if buf == 0 { // past the ring: a buffer of its own
-		buf = send(r.device, "newBufferWithBytes:length:options:", uintptr(unsafe.Pointer(&dst[0])), uintptr(n), 0)
+		buf = sendp(r.device, "newBufferWithBytes:length:options:", uintptr(unsafe.Pointer(&dst[0])), uintptr(n), 0)
 		if buf == 0 {
 			return false
 		}
@@ -171,9 +173,12 @@ func (r *Renderer) blit(tex id, w, h int, buf id, off, stride int) bool {
 }
 
 func (r *Renderer) encodeBlit(tex id, x, y, w, h int, buf id, off, stride int) {
-	size, origin := mtlSize{uint(w), uint(h), 1}, mtlSize{uint(x), uint(y), 0}
-	msgCopyFromBuffer(r.up.enc, sel("copyFromBuffer:sourceOffset:sourceBytesPerRow:sourceBytesPerImage:sourceSize:toTexture:destinationSlice:destinationLevel:destinationOrigin:"),
-		buf, uint(off), uint(stride), uint(stride*h), &size, tex, 0, 0, &origin)
+	// The two structs go by pointer (larger than 16 bytes), the
+	// renderer's, which outlive the call; msgCall, not the reflection of
+	// msgCopyFromBuffer: nothing allocated a blit (Refto #230).
+	r.up.size, r.up.origin = mtlSize{uint(w), uint(h), 1}, mtlSize{uint(x), uint(y), 0}
+	msgCall(msgSend, []uintptr{r.up.enc, uintptr(selCopyFromBuffer), buf, uintptr(off), uintptr(stride), uintptr(stride * h),
+		uintptr(unsafe.Pointer(&r.up.size)), tex, 0, 0, uintptr(unsafe.Pointer(&r.up.origin))})
 }
 
 // beginUploads starts the frame's uploads' command buffer, if not yet.
@@ -371,7 +376,7 @@ func (r *Renderer) newImageTexture(w, h int, pix []byte) imageTex {
 	if noCopyUploads && r.unifiedMemory() && scene.OnPages(pix) && len(pix) >= w*h*4 {
 		pp := pinPixels(pix)
 		n := scene.PageRound(len(pix))
-		buf := send(r.device, "newBufferWithBytesNoCopy:length:options:deallocator:", uintptr(unsafe.Pointer(unsafe.SliceData(pix))), uintptr(n), 0, 0)
+		buf := sendp(r.device, "newBufferWithBytesNoCopy:length:options:deallocator:", uintptr(unsafe.Pointer(unsafe.SliceData(pix))), uintptr(n), 0, 0)
 		if buf != 0 {
 			if (w*4)%r.linearAlign() == 0 {
 				tex := send(buf, "newTextureWithDescriptor:offset:bytesPerRow:", desc, 0, uintptr(w*4))

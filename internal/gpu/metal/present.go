@@ -85,12 +85,12 @@ func (p *presenter) run() {
 		setQoS(qosUserInteractive, 0)
 	}
 	for range p.fetch {
-		pool, _, _ := purego.SyscallN(poolPush)
+		pool := msgCall(poolPush, nil)
 		d := nextDrawable(p.layer)
 		if d != 0 {
 			send(d, "retain")
 		}
-		purego.SyscallN(poolPop, pool)
+		msgCall(poolPop, []uintptr{pool})
 		p.mu.Lock()
 		p.drawable, p.fetching = d, false
 		wake := p.wake
