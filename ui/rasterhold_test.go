@@ -118,7 +118,14 @@ func TestHoldScalesKeepsTheLayer(t *testing.T) {
 		if frames > 60 {
 			t.Fatal("the animation does not end")
 		}
+		st := layerOf(tt, card)
+		was := [4]float32{st.x0, st.y0, st.scale, float32(st.atlases[0] + st.atlases[1])}
 		more = step(tt)
+		if layer.Version() != v {
+			t.Errorf("frame %d, held: the layer drew again at %v pixels a DIP (corner, scale, atlases %v then %v; dirty %x)", frames, layer.Scene.Scale,
+				was, [4]float32{st.x0, st.y0, st.scale, float32(st.atlases[0] + st.atlases[1])}, tt.e.n(card.node()).dirty)
+			v = layer.Version()
+		}
 	}
 	if layer.Version() != v || layer.Scene.Scale != 1 {
 		t.Errorf("held, the layer drew again (at %v pixels a DIP)", layer.Scene.Scale)
