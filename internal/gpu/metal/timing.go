@@ -60,13 +60,13 @@ type timingState struct {
 	linear, noCopy int
 	// copied counts the images of 64 KB or more that went through the
 	// ring, copiedWhy the last's size and why (noteCopied).
-	copied      int
-	copiedWhy   string
+	copied    int
+	copiedWhy string
 	// replaced counts the images whose texture took new pixels of the
 	// same size (replaceImage), small those under 64 KB through the ring.
 	replaced, small int
-	uploads     int
-	uploadBytes int64
+	uploads         int
+	uploadBytes     int64
 	// slotFrame is the frame each slot's command buffer drew.
 	slotFrame [ringSize]uint64
 }
