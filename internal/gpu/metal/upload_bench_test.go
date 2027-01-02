@@ -253,3 +253,62 @@ func benchNoCopy(b *testing.B, linear bool) {
 	}
 	b.ReportMetric(gpu.Seconds()*1000/float64(b.N), "GPU-ms")
 }
+
+// BenchmarkFirstDraw is the GPU's time on a frame of the 50 images drawn
+// the first time (new: their textures made that frame) against the same
+// frame drawn again (again: the textures made already), of pixels copied
+// through the ring (copied) and of pixels on pages shown where they are
+// (pages, linear textures): what a frame pays the GPU for its uploads,
+// with its clock kept up by the frames before (Refto #230, a pinch's
+// first frame).
+func BenchmarkFirstDraw(b *testing.B) {
+	for _, kind := range []string{"copied", "pages"} {
+		for _, again := range []bool{false, true} {
+			name := kind + "/new"
+			if again {
+				name = kind + "/again"
+			}
+			b.Run(name, func(b *testing.B) {
+				o, err := NewOffscreen(1500, 1000)
+				if err != nil {
+					b.Skip("no Metal:", err)
+				}
+				defer o.Release()
+				o.r.SetImageBudget(0, 0)
+				pix := upPixels()
+				if kind == "pages" {
+					pix = pagePixels()
+				}
+				s := &scene.Scene{Width: 1500, Height: 1000, Clear: scene.Color{A: 255}}
+				b.SetBytes(upN * upW * upH * 4)
+				var gpu time.Duration
+				for b.Loop() {
+					b.StopTimer()
+					s.Ops = s.Ops[:0]
+					for i := range upN {
+						img := scene.NewImageRGBA(upW, upH, pix[i])
+						s.Ops = append(s.Ops, scene.Op{Kind: scene.OpImage, Rect: scene.Rect{X: float32(i%10) * 150, Y: float32(i/10) * 150, W: 150, H: 150}, Image: img, Src: scene.Rect{W: upW, H: upH}})
+					}
+					pool(func() {
+						for k, t := range o.r.images {
+							o.r.dropTexture(t)
+							delete(o.r.images, k)
+						}
+					})
+					if again {
+						if _, err := o.Render(s); err != nil {
+							b.Fatal(err)
+						}
+					}
+					b.StartTimer()
+					d, err := o.Render(s)
+					if err != nil {
+						b.Fatal(err)
+					}
+					gpu += d
+				}
+				b.ReportMetric(gpu.Seconds()*1000/float64(b.N), "GPU-ms")
+			})
+		}
+	}
+}
