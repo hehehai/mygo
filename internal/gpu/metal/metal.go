@@ -231,6 +231,7 @@ func load() error {
 			}
 		})
 		purego.RegisterFunc(&msgReplaceRegion, msgSend)
+		purego.RegisterFunc(&msgCopyFromBuffer, msgSend)
 		purego.RegisterFunc(&msgGetBytes, msgSend)
 		purego.RegisterFunc(&msgSetClearColor, msgSend)
 		purego.RegisterFunc(&msgSetSize, msgSend)
@@ -370,6 +371,9 @@ type texture struct {
 	// gpu marks an image's texture that its GPUSource gave, which shows
 	// memory of its own (an IOSurface): never one to upload pixels into.
 	gpu bool
+	// private marks an image's texture the GPU holds alone, which its
+	// pixels reach by a blit (upload.go).
+	private bool
 	// bytes is what an image's texture of its pixels counts against the
 	// budget (ui.SetTextureBudget), 0 for others.
 	bytes int64
@@ -429,6 +433,9 @@ type formatState struct {
 // Renderer draws scenes into a CAMetalLayer it adds to a view's layer.
 type Renderer struct {
 	device, queue, sampler id
+	// up is the blits of the images the frame being built uploads
+	// (upload.go).
+	up uploads
 	// shaderBytes holds the uniforms of the shader being drawn, laid out.
 	shaderBytes []byte
 	// scissor is the scissor rectangle setScissor sets last, which it
@@ -1187,7 +1194,7 @@ func (r *Renderer) imageTexture(img *scene.Image) uintptr {
 		if tex == 0 {
 			return 0
 		}
-		t = &texture{tex: tex, w: w, h: h, ver: img.Version()}
+		t = &texture{tex: tex, w: w, h: h, ver: img.Version(), private: blitUploads}
 		r.images[img.ID()] = t
 		r.count(t, imageBytes(w, h))
 		img.Uploaded()
@@ -1198,16 +1205,13 @@ func (r *Renderer) imageTexture(img *scene.Image) uintptr {
 				return 0
 			}
 			release(&t.tex)
-			t.tex, t.w, t.h, t.ver = tex, w, h, img.Version()
+			t.tex, t.w, t.h, t.ver, t.private = tex, w, h, img.Version(), blitUploads
 			r.count(t, imageBytes(w, h))
 			img.Uploaded()
 		}
 	} else if t.ver != img.Version() {
 		if pix := gpu.TexturePixels(img, w, h); pix != nil {
-			r.waitLast() // frames in flight read this texture
-			r.timeUpload(len(pix), func() {
-				msgReplaceRegion(t.tex, sel("replaceRegion:mipmapLevel:withBytes:bytesPerRow:"), mtlRegion{W: uint(w), H: uint(h), D: 1}, 0, unsafe.Pointer(&pix[0]), uint(w*4))
-			})
+			r.timeUpload(len(pix), func() { r.replaceImage(t, pix) })
 			t.ver = img.Version()
 			img.Uploaded()
 		}
@@ -1326,6 +1330,7 @@ func (r *Renderer) prepare(s *scene.Scene) (cb id, built *scene.Scene, err error
 	if cb == 0 {
 		return 0, nil, errors.New("metal: no command buffer")
 	}
+	defer r.commitUploads() // the images it uploaded, before the frame (upload.go)
 	if !r.checked {
 		if err := need(cb, "command buffer", "renderCommandEncoderWithDescriptor:", "commit", "presentDrawable:", "waitUntilScheduled", "waitUntilCompleted", "status", "blitCommandEncoder"); err != nil {
 			return 0, nil, err

@@ -45,7 +45,7 @@ func imageBytes(w, h int) int64 { return int64(w) * int64(h) * 4 }
 
 // upload makes the texture of an image's pixels, counting it.
 func (r *Renderer) upload(w, h int, pix []byte) (tex id) {
-	r.timeUpload(len(pix), func() { tex = r.newTexture(w, h, pixelFormatRGBA8Unorm, usageShaderRead, pix, w*4) })
+	r.timeUpload(len(pix), func() { tex = r.newImageTexture(w, h, pix) })
 	return tex
 }
 
