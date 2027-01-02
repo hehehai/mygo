@@ -2034,6 +2034,8 @@ func (r *Renderer) render(s *scene.Scene) error {
 	if r.err != nil {
 		return r.err
 	}
+	t0 := clock()
+	defer r.logRender(t0)
 	scale := float64(s.Scale)
 	if scale <= 0 {
 		scale = 1
@@ -2074,7 +2076,9 @@ func (r *Renderer) render(s *scene.Scene) error {
 	// window moves with them.
 	regrown := !changed && r.trimmed && s.Width == r.w && s.Height == r.h && scale == r.scale &&
 		msgRect(r.superlayer, sel("bounds")) == r.bounds
+	tFit := clock()
 	changed = r.fit(s.Width, s.Height, scale) || changed
+	since(&r.tm.fit, tFit)
 	// A frame changing the layer, or moving the holes web views and the
 	// system's glass show through, which move with the window's other
 	// changes, presents with the Core Animation transaction, so that they
@@ -2166,7 +2170,9 @@ func (r *Renderer) render(s *scene.Scene) error {
 	r.track(cb)
 	r.lastRender = time.Now()
 	r.armTrim()
+	tSweep := clock()
 	r.sweepIfDue()
+	since(&r.tm.sweep, tSweep)
 	return nil
 }
 

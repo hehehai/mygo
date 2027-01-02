@@ -51,6 +51,10 @@ type timingState struct {
 	// once is the bytes of the pixels copied into buffers of their own,
 	// past the staging ring.
 	once int64
+	// fit and sweep are, of a frame's render, fitting the layer to the
+	// scene (the drawables made again after the idle trim) and sweeping
+	// the textures no frame drew (logRender).
+	fit, sweep time.Duration
 	// linear and noCopy count the images' textures that show their
 	// pixels where they are, and those blitted from there.
 	linear, noCopy int
@@ -128,6 +132,17 @@ func (r *Renderer) logFrame(start time.Time, pending, sync bool) {
 	fmt.Fprintf(os.Stderr, "metal-timing: frame %d drawable %s encode %.2f wait %.2f upload %d %dKB %.2f sync %v atlas %.2f build %.2f pipes %.2f draw %.2f alloc %.2f copy %.2f once %dKB ring %dKB linear %d nocopy %d\n", r.frame,
 		drawable, ms(time.Since(start)-r.tm.drawable), ms(r.tm.wait), r.tm.uploads, r.tm.uploadBytes>>10, ms(r.tm.upload), sync,
 		ms(r.tm.atlas), ms(r.tm.build), ms(r.tm.pipes), ms(r.tm.draw), ms(r.tm.alloc), ms(r.tm.copy), r.tm.once>>10, r.up.ring.size>>10, r.tm.linear, r.tm.noCopy)
+}
+
+// logRender writes the time of the frame's render since t0 (clock), all
+// of it, with its parts outside encoding: fitting the layer and the sweep.
+func (r *Renderer) logRender(t0 time.Time) {
+	if !metalTiming || time.Since(t0) < time.Millisecond {
+		r.tm.fit, r.tm.sweep = 0, 0
+		return
+	}
+	fmt.Fprintf(os.Stderr, "metal-render: frame %d render %.2f fit %.2f sweep %.2f\n", r.frame, ms(time.Since(t0)), ms(r.tm.fit), ms(r.tm.sweep))
+	r.tm.fit, r.tm.sweep = 0, 0
 }
 
 // logPending writes the wait for the drawable of a frame drawn pending.
