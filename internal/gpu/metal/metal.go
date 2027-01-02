@@ -371,8 +371,8 @@ type texture struct {
 	// gpu marks an image's texture that its GPUSource gave, which shows
 	// memory of its own (an IOSurface): never one to upload pixels into.
 	gpu bool
-	// private marks an image's texture the GPU holds alone, which its
-	// pixels reach by a blit (upload.go).
+	// private marks a texture whose pixels change by the GPU's blits
+	// (upload.go): an image's, the GPU's alone, or an atlas'.
 	private bool
 	// pin, for an image's texture that shows its pixels where they are,
 	// are they, kept, and buf the buffer of their memory (upload.go).
@@ -1140,16 +1140,11 @@ func (r *Renderer) syncAtlas(t *texture, a *scene.Atlas, format uint) error {
 		return nil
 	}
 	if t.tex == 0 || t.gen != a.Generation() || t.w != a.W || t.h != a.H {
+		// Its pixels now, by the CPU, into a texture no frame reads yet;
+		// changes after by the GPU (below). Blitted into a texture of the
+		// GPU's alone, the window's first frame took 165 ms more.
 		release(&t.tex)
-		if blitUploads {
-			t.tex = r.newPrivateTexture(a.W, a.H, format)
-			if t.tex != 0 && !r.stageRegion(t.tex, 0, 0, a.W, a.H, a.BPP, a.Pix, a.W*a.BPP) {
-				release(&t.tex)
-			}
-		} else {
-			t.tex = r.newTexture(a.W, a.H, format, usageShaderRead, a.Pix, a.W*a.BPP)
-		}
-		if t.tex == 0 {
+		if t.tex = r.newTexture(a.W, a.H, format, usageShaderRead, a.Pix, a.W*a.BPP); t.tex == 0 {
 			return errors.New("metal: cannot create an atlas texture")
 		}
 		t.w, t.h, t.gen, t.ver, t.private = a.W, a.H, a.Generation(), a.Version(), blitUploads
