@@ -43,8 +43,9 @@ type uploads struct {
 	ring    stagingRing
 	// held are the pixels each slot's frame's GPU work reads where they
 	// are (hold), kept till it is done; linearAlign is linearAlign's.
-	held        [ringSize][][]byte
+	held        [ringSize][]*pinnedPixels
 	linearAlign int
+	unified     int // unifiedMemory's: 0 not asked, 1 yes, 2 no
 }
 
 // stagingRing is the buffer the frames' pixels are copied into, one after
@@ -298,8 +299,23 @@ func (r *Renderer) commitUploads() {
 // pixels where they are (a buffer of their memory, buf), which it keeps.
 type imageTex struct {
 	tex, buf id
-	pin      []byte
+	pin      *pinnedPixels
 	private  bool
+}
+
+// pinnedPixels are pixels the GPU reads where they are: pinned, as Go
+// lets memory of its heap be held by code outside it (the buffer of their
+// memory), and kept, till the GPU is done with them (hold).
+type pinnedPixels struct {
+	pix    []byte
+	pinner runtime.Pinner
+}
+
+// pinPixels pins pix.
+func pinPixels(pix []byte) *pinnedPixels {
+	p := &pinnedPixels{pix: pix}
+	p.pinner.Pin(unsafe.SliceData(pix))
+	return p
 }
 
 // newImageTexture returns an owned w×h texture of RGBA8 holding pix, rows
@@ -316,7 +332,8 @@ func (r *Renderer) newImageTexture(w, h int, pix []byte) imageTex {
 	}
 	send(desc, "setUsage:", usageShaderRead)
 	t0 := clock()
-	if noCopyUploads && scene.OnPages(pix) && len(pix) >= w*h*4 {
+	if noCopyUploads && r.unifiedMemory() && scene.OnPages(pix) && len(pix) >= w*h*4 {
+		pp := pinPixels(pix)
 		n := scene.PageRound(len(pix))
 		buf := send(r.device, "newBufferWithBytesNoCopy:length:options:deallocator:", uintptr(unsafe.Pointer(unsafe.SliceData(pix))), uintptr(n), 0, 0)
 		if buf != 0 {
@@ -325,15 +342,15 @@ func (r *Renderer) newImageTexture(w, h int, pix []byte) imageTex {
 				since(&r.tm.alloc, t0)
 				if tex != 0 {
 					r.tm.linear++
-					return imageTex{tex: tex, buf: buf, pin: pix}
+					return imageTex{tex: tex, buf: buf, pin: pp}
 				}
 			} else {
 				send(desc, "setStorageMode:", storagePrivate)
 				tex := send(r.device, "newTextureWithDescriptor:", desc)
 				since(&r.tm.alloc, t0)
 				if tex != 0 && r.blit(tex, w, h, buf, 0, w*4) {
-					r.hold(pix) // till the blit is done
-					release(&buf)
+					release(&buf) // the uploads' command buffer holds it
+					r.hold(pp)    // till the blit is done
 					r.tm.noCopy++
 					return imageTex{tex: tex, private: true}
 				}
@@ -341,6 +358,7 @@ func (r *Renderer) newImageTexture(w, h int, pix []byte) imageTex {
 			}
 			release(&buf)
 		}
+		pp.pinner.Unpin()
 		t0 = clock()
 	}
 	send(desc, "setStorageMode:", storagePrivate)
@@ -356,6 +374,19 @@ func (r *Renderer) newImageTexture(w, h int, pix []byte) imageTex {
 // copy; tests and benchmarks compare it with the ring.
 var noCopyUploads = true
 
+// unifiedMemory reports whether the GPU reads the memory the CPU does
+// (Apple silicon, Intel's own GPUs): not a discrete GPU's, which would
+// read pixels where they are across the bus, each frame.
+func (r *Renderer) unifiedMemory() bool {
+	if r.up.unified == 0 {
+		r.up.unified = 2
+		if send(r.device, "respondsToSelector:", uintptr(sel("hasUnifiedMemory"))) != 0 && send(r.device, "hasUnifiedMemory")&0xff != 0 {
+			r.up.unified = 1
+		}
+	}
+	return r.up.unified == 1
+}
+
 // linearAlign is what the bytes of a row of a texture of a buffer's
 // memory are a multiple of.
 func (r *Renderer) linearAlign() int {
@@ -367,29 +398,32 @@ func (r *Renderer) linearAlign() int {
 
 // hold keeps pix, which the GPU reads, till the frame being encoded is
 // done (waitSlot): the frames before it, in order, are too.
-func (r *Renderer) hold(pix []byte) {
-	r.up.held[r.inUse] = append(r.up.held[r.inUse], pix)
+func (r *Renderer) hold(p *pinnedPixels) {
+	r.up.held[r.inUse] = append(r.up.held[r.inUse], p)
 }
 
 // releasePins lets go of what the slot's frame read (its frame done).
 func (r *Renderer) releasePins(slot int) {
+	for _, p := range r.up.held[slot] {
+		p.pinner.Unpin()
+	}
 	clear(r.up.held[slot])
 	r.up.held[slot] = r.up.held[slot][:0]
 }
 
 // samePixels reports whether a and b are the same memory.
-func samePixels(a, b []byte) bool {
-	return len(a) > 0 && len(a) == len(b) && unsafe.SliceData(a) == unsafe.SliceData(b)
+func samePixels(a []byte, b *pinnedPixels) bool {
+	return b != nil && len(a) > 0 && len(a) == len(b.pix) && unsafe.SliceData(a) == unsafe.SliceData(b.pix)
 }
 
 // dropPinned lets go of an image's texture's buffer of its pixels, and of
 // them once the frame being encoded is done.
 func (r *Renderer) dropPinned(t *texture) {
+	release(&t.buf) // the command buffers in flight hold it
 	if t.pin != nil {
 		r.hold(t.pin)
 		t.pin = nil
 	}
-	release(&t.buf)
 }
 
 // replaceImage puts pix, the image's new version, into its texture t.

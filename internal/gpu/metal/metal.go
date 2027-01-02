@@ -376,7 +376,7 @@ type texture struct {
 	private bool
 	// pin, for an image's texture that shows its pixels where they are,
 	// are they, kept, and buf the buffer of their memory (upload.go).
-	pin []byte
+	pin *pinnedPixels
 	buf id
 	// bytes is what an image's texture of its pixels counts against the
 	// budget (ui.SetTextureBudget), 0 for others.
