@@ -409,7 +409,7 @@ func (b *Bitmap) smaller(shrink float32) *scene.Image {
 // covers, of premultiplied colors; an odd last row or column counts twice.
 func halve(img *scene.Image) *scene.Image {
 	w, h := max(1, (img.W+1)/2), max(1, (img.H+1)/2)
-	out := scene.NewImageRGBA(w, h, make([]byte, 4*w*h))
+	out := scene.NewImageRGBA(w, h, scene.PagePixels(4*w*h)) // drawn where it is (gpu/metal)
 	halveInto(out, img)
 	return out
 }

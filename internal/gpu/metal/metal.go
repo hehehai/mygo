@@ -374,9 +374,19 @@ type texture struct {
 	// private marks an image's texture the GPU holds alone, which its
 	// pixels reach by a blit (upload.go).
 	private bool
+	// pin, for an image's texture that shows its pixels where they are,
+	// are they, kept, and buf the buffer of their memory (upload.go).
+	pin []byte
+	buf id
 	// bytes is what an image's texture of its pixels counts against the
 	// budget (ui.SetTextureBudget), 0 for others.
 	bytes int64
+}
+
+// set makes t an image's texture it, w×h, of the image's version ver.
+func (t *texture) set(it imageTex, w, h int, ver uint64) {
+	t.tex, t.buf, t.pin, t.private = it.tex, it.buf, it.pin, it.private
+	t.w, t.h, t.ver = w, h, ver
 }
 
 // drawState is what drawing scenes into a target keeps from frame to
@@ -1190,22 +1200,29 @@ func (r *Renderer) imageTexture(img *scene.Image) uintptr {
 		if pix == nil {
 			return 0
 		}
-		tex := r.upload(w, h, pix)
-		if tex == 0 {
+		it := r.upload(w, h, pix)
+		if it.tex == 0 {
 			return 0
 		}
-		t = &texture{tex: tex, w: w, h: h, ver: img.Version(), private: blitUploads}
+		t = &texture{}
+		t.set(it, w, h, img.Version())
 		r.images[img.ID()] = t
 		r.count(t, imageBytes(w, h))
 		img.Uploaded()
-	} else if t.w != w || t.h != h {
-		if pix := gpu.TexturePixels(img, w, h); pix != nil {
-			tex := r.upload(w, h, pix)
-			if tex == 0 {
+	} else if t.w != w || t.h != h || t.ver != img.Version() && t.buf != 0 {
+		// Another size; or new pixels for a texture that showed the old
+		// where they were.
+		if pix := gpu.TexturePixels(img, w, h); pix != nil && t.w == w && t.h == h && samePixels(pix, t.pin) {
+			t.ver = img.Version() // the texture shows them where they changed
+			img.Uploaded()
+		} else if pix != nil {
+			it := r.upload(w, h, pix)
+			if it.tex == 0 {
 				return 0
 			}
 			release(&t.tex)
-			t.tex, t.w, t.h, t.ver, t.private = tex, w, h, img.Version(), blitUploads
+			r.dropPinned(t)
+			t.set(it, w, h, img.Version())
 			r.count(t, imageBytes(w, h))
 			img.Uploaded()
 		}
@@ -1269,6 +1286,7 @@ func (r *Renderer) waitSlot(slot int) {
 	}
 	release(&r.inflight[slot])
 	r.releaseHeld(slot)
+	r.releasePins(slot)
 }
 
 // waitLast waits for the GPU to finish the frames in flight, so that this
@@ -2284,6 +2302,9 @@ func (r *Renderer) releaseTextures() {
 	for key, t := range r.images {
 		r.dropTexture(t)
 		delete(r.images, key)
+	}
+	for i := range r.up.held { // the frames done
+		r.releasePins(i)
 	}
 	// waitLast already drained all submissions. dropTexture just queued
 	// the remaining video textures, and an idle window may never draw again.

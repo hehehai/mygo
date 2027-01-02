@@ -183,3 +183,73 @@ func BenchmarkUploadFrame(b *testing.B) {
 		})
 	}
 }
+
+// pagePixels is upPixels, each image's pixels starting a page of their
+// own and the page-rounded length theirs.
+func pagePixels() [][]byte {
+	pix := upPixels()
+	for i, p := range pix {
+		q := scene.PagePixels(len(p))
+		copy(q, p)
+		pix[i] = q
+	}
+	return pix
+}
+
+// BenchmarkUploadNoCopy has the GPU copy the pixels, where they are,
+// into private textures: no copy by the CPU.
+func BenchmarkUploadNoCopy(b *testing.B) { benchNoCopy(b, false) }
+
+// BenchmarkUploadLinear makes textures of the pixels where they are: no
+// copy at all.
+func BenchmarkUploadLinear(b *testing.B) { benchNoCopy(b, true) }
+
+func benchNoCopy(b *testing.B, linear bool) {
+	o, err := NewOffscreen(64, 64)
+	if err != nil {
+		b.Skip("no Metal:", err)
+	}
+	defer o.Release()
+	pix := pagePixels()
+	b.SetBytes(upN * upW * upH * 4)
+	r := o.r
+	b.Logf("linear alignment %d", r.linearAlign())
+	sCopy := sel("copyFromBuffer:sourceOffset:sourceBytesPerRow:sourceBytesPerImage:sourceSize:toTexture:destinationSlice:destinationLevel:destinationOrigin:")
+	var gpu time.Duration
+	for b.Loop() {
+		pool(func() {
+			var texs, bufs [upN]id
+			cb := newCommandBuffer(r.queue)
+			enc := send(cb, "blitCommandEncoder")
+			for i := range texs {
+				n := scene.PageRound(len(pix[i]))
+				bufs[i] = send(r.device, "newBufferWithBytesNoCopy:length:options:deallocator:", uintptr(unsafe.Pointer(&pix[i][:n][0])), uintptr(n), 0, 0)
+				desc := send(class("MTLTextureDescriptor"), "texture2DDescriptorWithPixelFormat:width:height:mipmapped:", pixelFormatRGBA8Unorm, upW, upH, 0)
+				send(desc, "setUsage:", usageShaderRead)
+				if linear {
+					texs[i] = send(bufs[i], "newTextureWithDescriptor:offset:bytesPerRow:", desc, 0, upW*4)
+					continue
+				}
+				send(desc, "setStorageMode:", 2) // private
+				texs[i] = send(r.device, "newTextureWithDescriptor:", desc)
+				size, origin := mtlSize{upW, upH, 1}, mtlSize{}
+				msgCopyFromBuffer(enc, sCopy, bufs[i], 0, upW*4, upW*upH*4, &size, texs[i], 0, 0, &origin)
+			}
+			send(enc, "endEncoding")
+			send(cb, "commit")
+			b.StopTimer()
+			send(cb, "waitUntilCompleted")
+			secs := msgDouble(cb, uintptr(sel("GPUEndTime"))) - msgDouble(cb, uintptr(sel("GPUStartTime")))
+			gpu += time.Duration(secs * float64(time.Second))
+			for i := range texs {
+				if texs[i] == 0 {
+					b.Fatal("no texture")
+				}
+				release(&texs[i])
+				release(&bufs[i])
+			}
+			b.StartTimer()
+		})
+	}
+	b.ReportMetric(gpu.Seconds()*1000/float64(b.N), "GPU-ms")
+}

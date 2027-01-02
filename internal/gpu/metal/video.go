@@ -190,6 +190,7 @@ func (r *Renderer) dropTexture(t *texture) {
 	}
 	release(&t.tex)
 	release(&t.chroma)
+	r.dropPinned(t)
 }
 
 // sweepVideo retires native frames as soon as a submitted frame no longer

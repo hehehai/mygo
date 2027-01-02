@@ -50,9 +50,12 @@ type timingState struct {
 	alloc, copy time.Duration
 	// once is the bytes of the pixels copied into buffers of their own,
 	// past the staging ring.
-	once        int64
-	uploads     int
-	uploadBytes int64
+	once int64
+	// linear and noCopy count the images' textures that show their
+	// pixels where they are, and those blitted from there.
+	linear, noCopy int
+	uploads        int
+	uploadBytes    int64
 	// slotFrame is the frame each slot's command buffer drew.
 	slotFrame [ringSize]uint64
 }
@@ -61,9 +64,9 @@ type timingState struct {
 func imageBytes(w, h int) int64 { return int64(w) * int64(h) * 4 }
 
 // upload makes the texture of an image's pixels, counting it.
-func (r *Renderer) upload(w, h int, pix []byte) (tex id) {
-	r.timeUpload(len(pix), func() { tex = r.newImageTexture(w, h, pix) })
-	return tex
+func (r *Renderer) upload(w, h int, pix []byte) (it imageTex) {
+	r.timeUpload(len(pix), func() { it = r.newImageTexture(w, h, pix) })
+	return it
 }
 
 // timeUpload runs fn, an upload of n bytes, counting it.
@@ -84,7 +87,7 @@ func (r *Renderer) timeUpload(n int, fn func()) {
 func (r *Renderer) beginTiming() {
 	r.tm.drawable, r.tm.wait, r.tm.upload, r.tm.uploads, r.tm.uploadBytes = 0, 0, 0, 0, 0
 	r.tm.atlas, r.tm.build, r.tm.pipes, r.tm.draw = 0, 0, 0, 0
-	r.tm.alloc, r.tm.copy, r.tm.once = 0, 0, 0
+	r.tm.alloc, r.tm.copy, r.tm.once, r.tm.linear, r.tm.noCopy = 0, 0, 0, 0, 0
 }
 
 // clock returns the time now when timing, else the zero time.
@@ -122,9 +125,9 @@ func (r *Renderer) logFrame(start time.Time, pending, sync bool) {
 	if pending {
 		drawable = "pending"
 	}
-	fmt.Fprintf(os.Stderr, "metal-timing: frame %d drawable %s encode %.2f wait %.2f upload %d %dKB %.2f sync %v atlas %.2f build %.2f pipes %.2f draw %.2f alloc %.2f copy %.2f once %dKB ring %dKB\n", r.frame,
+	fmt.Fprintf(os.Stderr, "metal-timing: frame %d drawable %s encode %.2f wait %.2f upload %d %dKB %.2f sync %v atlas %.2f build %.2f pipes %.2f draw %.2f alloc %.2f copy %.2f once %dKB ring %dKB linear %d nocopy %d\n", r.frame,
 		drawable, ms(time.Since(start)-r.tm.drawable), ms(r.tm.wait), r.tm.uploads, r.tm.uploadBytes>>10, ms(r.tm.upload), sync,
-		ms(r.tm.atlas), ms(r.tm.build), ms(r.tm.pipes), ms(r.tm.draw), ms(r.tm.alloc), ms(r.tm.copy), r.tm.once>>10, r.up.ring.size>>10)
+		ms(r.tm.atlas), ms(r.tm.build), ms(r.tm.pipes), ms(r.tm.draw), ms(r.tm.alloc), ms(r.tm.copy), r.tm.once>>10, r.up.ring.size>>10, r.tm.linear, r.tm.noCopy)
 }
 
 // logPending writes the wait for the drawable of a frame drawn pending.

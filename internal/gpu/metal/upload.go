@@ -6,6 +6,8 @@ import (
 	"unsafe"
 
 	"github.com/ebitengine/purego/objc"
+
+	"github.com/egoist/mygo/internal/scene"
 )
 
 // Images' pixels go to their textures by the GPU (Refto #230): each into a
@@ -39,6 +41,10 @@ var msgCopyFromBuffer func(obj id, sel objc.SEL, buf id, off, bytesPerRow, bytes
 type uploads struct {
 	cb, enc id // retained, both, until committed
 	ring    stagingRing
+	// held are the pixels each slot's frame's GPU work reads where they
+	// are (hold), kept till it is done; linearAlign is linearAlign's.
+	held        [ringSize][][]byte
+	linearAlign int
 }
 
 // stagingRing is the buffer the frames' pixels are copied into, one after
@@ -94,14 +100,8 @@ const statusCompleted = 4
 func (r *Renderer) stage(tex id, w, h int, pix []byte, stride int) bool {
 	n := stride * h
 	g := &r.up.ring
-	if r.up.enc == 0 {
-		cb := newCommandBuffer(r.queue)
-		if cb == 0 {
-			return false
-		}
-		r.up.cb = send(cb, "retain")
-		r.up.enc = send(send(cb, "blitCommandEncoder"), "retain")
-		r.beginStaging()
+	if !r.beginUploads() {
+		return false
 	}
 	buf, off := id(0), 0
 	t0 := clock()
@@ -119,9 +119,38 @@ func (r *Renderer) stage(tex id, w, h int, pix []byte, stride int) bool {
 		defer release(&buf) // the command buffer holds it until the GPU is done
 		r.tm.once += int64(n)
 	}
+	r.encodeBlit(tex, w, h, buf, off, stride)
+	return true
+}
+
+// blit copies w×h pixels, rows of stride bytes, from buf into tex, by
+// the GPU: in the frame's uploads.
+func (r *Renderer) blit(tex id, w, h int, buf id, off, stride int) bool {
+	if !r.beginUploads() {
+		return false
+	}
+	r.encodeBlit(tex, w, h, buf, off, stride)
+	return true
+}
+
+func (r *Renderer) encodeBlit(tex id, w, h int, buf id, off, stride int) {
 	size, origin := mtlSize{uint(w), uint(h), 1}, mtlSize{}
 	msgCopyFromBuffer(r.up.enc, sel("copyFromBuffer:sourceOffset:sourceBytesPerRow:sourceBytesPerImage:sourceSize:toTexture:destinationSlice:destinationLevel:destinationOrigin:"),
-		buf, uint(off), uint(stride), uint(n), &size, tex, 0, 0, &origin)
+		buf, uint(off), uint(stride), uint(stride*h), &size, tex, 0, 0, &origin)
+}
+
+// beginUploads starts the frame's uploads' command buffer, if not yet.
+func (r *Renderer) beginUploads() bool {
+	if r.up.enc != 0 {
+		return true
+	}
+	cb := newCommandBuffer(r.queue)
+	if cb == 0 {
+		return false
+	}
+	r.up.cb = send(cb, "retain")
+	r.up.enc = send(send(cb, "blitCommandEncoder"), "retain")
+	r.beginStaging()
 	return true
 }
 
@@ -265,25 +294,102 @@ func (r *Renderer) commitUploads() {
 	release(&r.up.cb)
 }
 
+// imageTex is an image's texture as made: pin, when the texture shows the
+// pixels where they are (a buffer of their memory, buf), which it keeps.
+type imageTex struct {
+	tex, buf id
+	pin      []byte
+	private  bool
+}
+
 // newImageTexture returns an owned w×h texture of RGBA8 holding pix, rows
-// of w*4 bytes.
-func (r *Renderer) newImageTexture(w, h int, pix []byte) id {
+// of w*4 bytes. Pixels on pages of their own (scene.PagePixels) it shows
+// where they are: of a buffer of their memory when the rows are as the GPU
+// reads a texture's, else blitted from it; others go through the ring.
+func (r *Renderer) newImageTexture(w, h int, pix []byte) imageTex {
 	if !blitUploads {
-		return r.newTexture(w, h, pixelFormatRGBA8Unorm, usageShaderRead, pix, w*4)
+		return imageTex{tex: r.newTexture(w, h, pixelFormatRGBA8Unorm, usageShaderRead, pix, w*4)}
 	}
 	desc := send(class("MTLTextureDescriptor"), "texture2DDescriptorWithPixelFormat:width:height:mipmapped:", pixelFormatRGBA8Unorm, uintptr(w), uintptr(h), 0)
 	if desc == 0 {
-		return 0
+		return imageTex{}
 	}
 	send(desc, "setUsage:", usageShaderRead)
-	send(desc, "setStorageMode:", storagePrivate)
 	t0 := clock()
+	if noCopyUploads && scene.OnPages(pix) && len(pix) >= w*h*4 {
+		n := scene.PageRound(len(pix))
+		buf := send(r.device, "newBufferWithBytesNoCopy:length:options:deallocator:", uintptr(unsafe.Pointer(unsafe.SliceData(pix))), uintptr(n), 0, 0)
+		if buf != 0 {
+			if (w*4)%r.linearAlign() == 0 {
+				tex := send(buf, "newTextureWithDescriptor:offset:bytesPerRow:", desc, 0, uintptr(w*4))
+				since(&r.tm.alloc, t0)
+				if tex != 0 {
+					r.tm.linear++
+					return imageTex{tex: tex, buf: buf, pin: pix}
+				}
+			} else {
+				send(desc, "setStorageMode:", storagePrivate)
+				tex := send(r.device, "newTextureWithDescriptor:", desc)
+				since(&r.tm.alloc, t0)
+				if tex != 0 && r.blit(tex, w, h, buf, 0, w*4) {
+					r.hold(pix) // till the blit is done
+					release(&buf)
+					r.tm.noCopy++
+					return imageTex{tex: tex, private: true}
+				}
+				release(&tex)
+			}
+			release(&buf)
+		}
+		t0 = clock()
+	}
+	send(desc, "setStorageMode:", storagePrivate)
 	tex := send(r.device, "newTextureWithDescriptor:", desc)
 	since(&r.tm.alloc, t0)
 	if tex != 0 && !r.stage(tex, w, h, pix, w*4) {
 		release(&tex)
 	}
-	return tex
+	return imageTex{tex: tex, private: true}
+}
+
+// noCopyUploads is whether pixels on pages of their own upload without a
+// copy; tests and benchmarks compare it with the ring.
+var noCopyUploads = true
+
+// linearAlign is what the bytes of a row of a texture of a buffer's
+// memory are a multiple of.
+func (r *Renderer) linearAlign() int {
+	if r.up.linearAlign == 0 {
+		r.up.linearAlign = max(int(send(r.device, "minimumLinearTextureAlignmentForPixelFormat:", pixelFormatRGBA8Unorm)), 1)
+	}
+	return r.up.linearAlign
+}
+
+// hold keeps pix, which the GPU reads, till the frame being encoded is
+// done (waitSlot): the frames before it, in order, are too.
+func (r *Renderer) hold(pix []byte) {
+	r.up.held[r.inUse] = append(r.up.held[r.inUse], pix)
+}
+
+// releasePins lets go of what the slot's frame read (its frame done).
+func (r *Renderer) releasePins(slot int) {
+	clear(r.up.held[slot])
+	r.up.held[slot] = r.up.held[slot][:0]
+}
+
+// samePixels reports whether a and b are the same memory.
+func samePixels(a, b []byte) bool {
+	return len(a) > 0 && len(a) == len(b) && unsafe.SliceData(a) == unsafe.SliceData(b)
+}
+
+// dropPinned lets go of an image's texture's buffer of its pixels, and of
+// them once the frame being encoded is done.
+func (r *Renderer) dropPinned(t *texture) {
+	if t.pin != nil {
+		r.hold(t.pin)
+		t.pin = nil
+	}
+	release(&t.buf)
 }
 
 // replaceImage puts pix, the image's new version, into its texture t.
