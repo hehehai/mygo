@@ -20,7 +20,9 @@ import (
 // S whether it presented with the Core Animation transaction, and then
 // "atlas A build B pipes P draw D", the parts of E: uploading what the
 // glyph and color atlases gained, building the instances (the images'
-// uploads included), finding the batches' pipelines, encoding the passes. A frame
+// uploads included), finding the batches' pipelines, encoding the passes;
+// "alloc L copy C", the parts of U: making the textures, copying the
+// pixels where the GPU reads them. A frame
 // built while its drawable is being fetched writes "drawable pending", and
 // once drawn a "metal-pending: frame N drawable D" line (another prefix,
 // so that scripts reading metal-timing's fields by place are not misled).
@@ -42,8 +44,11 @@ type timingState struct {
 	// images' uploads included), finding each batch's pipeline, and
 	// encoding the passes.
 	atlas, build, pipes, draw time.Duration
-	uploads                   int
-	uploadBytes               int64
+	// alloc and copy are the parts of upload: making the images'
+	// textures, and copying their pixels where the GPU reads them.
+	alloc, copy time.Duration
+	uploads     int
+	uploadBytes int64
 	// slotFrame is the frame each slot's command buffer drew.
 	slotFrame [ringSize]uint64
 }
@@ -75,6 +80,7 @@ func (r *Renderer) timeUpload(n int, fn func()) {
 func (r *Renderer) beginTiming() {
 	r.tm.drawable, r.tm.wait, r.tm.upload, r.tm.uploads, r.tm.uploadBytes = 0, 0, 0, 0, 0
 	r.tm.atlas, r.tm.build, r.tm.pipes, r.tm.draw = 0, 0, 0, 0
+	r.tm.alloc, r.tm.copy = 0, 0
 }
 
 // clock returns the time now when timing, else the zero time.
@@ -112,9 +118,9 @@ func (r *Renderer) logFrame(start time.Time, pending, sync bool) {
 	if pending {
 		drawable = "pending"
 	}
-	fmt.Fprintf(os.Stderr, "metal-timing: frame %d drawable %s encode %.2f wait %.2f upload %d %dKB %.2f sync %v atlas %.2f build %.2f pipes %.2f draw %.2f\n", r.frame,
+	fmt.Fprintf(os.Stderr, "metal-timing: frame %d drawable %s encode %.2f wait %.2f upload %d %dKB %.2f sync %v atlas %.2f build %.2f pipes %.2f draw %.2f alloc %.2f copy %.2f\n", r.frame,
 		drawable, ms(time.Since(start)-r.tm.drawable), ms(r.tm.wait), r.tm.uploads, r.tm.uploadBytes>>10, ms(r.tm.upload), sync,
-		ms(r.tm.atlas), ms(r.tm.build), ms(r.tm.pipes), ms(r.tm.draw))
+		ms(r.tm.atlas), ms(r.tm.build), ms(r.tm.pipes), ms(r.tm.draw), ms(r.tm.alloc), ms(r.tm.copy))
 }
 
 // logPending writes the wait for the drawable of a frame drawn pending.

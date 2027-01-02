@@ -80,12 +80,15 @@ func (r *Renderer) stage(tex id, w, h int, pix []byte, stride int) bool {
 	at := (sb.used + stagingAlign - 1) &^ (stagingAlign - 1)
 	sb.want = at + n
 	buf, off := sb.buf, at
+	t0 := clock()
 	if at+n <= sb.size {
 		dst := unsafe.Slice((*byte)(ptr(send(buf, "contents"))), sb.size)
 		copy(dst[at:at+n], pix[:n])
 		sb.used = at + n
+		since(&r.tm.copy, t0)
 	} else { // past it, till the slot's next frame makes room: a buffer of its own
 		buf = send(r.device, "newBufferWithBytes:length:options:", uintptr(unsafe.Pointer(&pix[0])), uintptr(n), 0)
+		since(&r.tm.copy, t0)
 		if buf == 0 {
 			return false
 		}
@@ -130,7 +133,9 @@ func (r *Renderer) newImageTexture(w, h int, pix []byte) id {
 	}
 	send(desc, "setUsage:", usageShaderRead)
 	send(desc, "setStorageMode:", storagePrivate)
+	t0 := clock()
 	tex := send(r.device, "newTextureWithDescriptor:", desc)
+	since(&r.tm.alloc, t0)
 	if tex != 0 && !r.stage(tex, w, h, pix, w*4) {
 		release(&tex)
 	}
