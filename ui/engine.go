@@ -34,6 +34,10 @@ type engine struct {
 	// paints counts the frames painted, by which masks made lately are
 	// kept (mask.go).
 	paints uint64
+	// holdScales: text and kept layers keep the scales they rasterized
+	// at, heldScales those that painted so (rasterhold.go).
+	holdScales bool
+	heldScales []heldScale
 	// treeGen counts node allocations and retirements, so windowHost can
 	// tell when the tree stopped changing even while small repaints keep
 	// presenting frames.

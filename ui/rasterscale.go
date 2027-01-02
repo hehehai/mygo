@@ -128,6 +128,10 @@ type scaleWatch struct {
 	offs                  []float32
 	calls                 int
 	rest, calm, unsettled bool
+	// q is the scale it last rasterized at (0: none yet), and held that
+	// it paints at q while the window holds scales (rasterhold.go).
+	q    float32
+	held bool
 }
 
 // settleStep is the most, in the frame's pixels, a scaled text's
@@ -176,6 +180,14 @@ func (e *engine) watches(id nodeID) *scaleWatches {
 func (p *Painter) rasterScale(id nodeID, bits uint32, w *scaleWatch, k, most float32, at [2]float32) (q float32, exact bool) {
 	k = max(k, minRasterScale)
 	most = min(max(most, 1), maxRasterScale)
+	if w != nil {
+		if p.e.holdScales { // rasterhold.go: the scale it has, stretched
+			if q, ok := p.heldRasterScale(id, bits, w, k, at); ok {
+				return q, false
+			}
+		}
+		defer func() { w.q = q }()
+	}
 	exact = false
 	if w != nil {
 		first := w.note(p.e.paints, k, at)
