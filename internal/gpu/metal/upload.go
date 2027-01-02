@@ -81,6 +81,7 @@ func (r *Renderer) stage(tex id, w, h int, pix []byte, stride int) bool {
 	sb.want = at + n
 	buf, off := sb.buf, at
 	t0 := clock()
+	r.touchPages(pix[:n])
 	if at+n <= sb.size {
 		dst := unsafe.Slice((*byte)(ptr(send(buf, "contents"))), sb.size)
 		copy(dst[at:at+n], pix[:n])

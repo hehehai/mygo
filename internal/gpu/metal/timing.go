@@ -21,8 +21,9 @@ import (
 // "atlas A build B pipes P draw D", the parts of E: uploading what the
 // glyph and color atlases gained, building the instances (the images'
 // uploads included), finding the batches' pipelines, encoding the passes;
-// "alloc L copy C", the parts of U: making the textures, copying the
-// pixels where the GPU reads them. A frame
+// "alloc L copy C touch T", the parts of U: making the textures, copying
+// the pixels where the GPU reads them, and of C reading a byte of each page
+// of them first (what the system compressed or paged out). A frame
 // built while its drawable is being fetched writes "drawable pending", and
 // once drawn a "metal-pending: frame N drawable D" line (another prefix,
 // so that scripts reading metal-timing's fields by place are not misled).
@@ -47,6 +48,9 @@ type timingState struct {
 	// alloc and copy are the parts of upload: making the images'
 	// textures, and copying their pixels where the GPU reads them.
 	alloc, copy time.Duration
+	// touch, of copy, is reading a byte of each page of the pixels first:
+	// what memory the system compressed or paged out costs to read again.
+	touch       time.Duration
 	uploads     int
 	uploadBytes int64
 	// slotFrame is the frame each slot's command buffer drew.
@@ -80,7 +84,7 @@ func (r *Renderer) timeUpload(n int, fn func()) {
 func (r *Renderer) beginTiming() {
 	r.tm.drawable, r.tm.wait, r.tm.upload, r.tm.uploads, r.tm.uploadBytes = 0, 0, 0, 0, 0
 	r.tm.atlas, r.tm.build, r.tm.pipes, r.tm.draw = 0, 0, 0, 0
-	r.tm.alloc, r.tm.copy = 0, 0
+	r.tm.alloc, r.tm.copy, r.tm.touch = 0, 0, 0
 }
 
 // clock returns the time now when timing, else the zero time.
@@ -90,6 +94,25 @@ func clock() time.Time {
 	}
 	return time.Now()
 }
+
+// touchPages reads a byte of each page of pix, timing it (touch): what
+// the copy after it spends on memory the system compressed or paged out.
+func (r *Renderer) touchPages(pix []byte) {
+	if !metalTiming || len(pix) == 0 {
+		return
+	}
+	t0 := time.Now()
+	var sum byte
+	for i := 0; i < len(pix); i += 16 << 10 {
+		sum += pix[i]
+	}
+	sum += pix[len(pix)-1]
+	r.tm.touch += time.Since(t0)
+	touchSink = sum
+}
+
+// touchSink keeps touchPages' reads.
+var touchSink byte
 
 // since adds the time since t0 (clock) to d.
 func since(d *time.Duration, t0 time.Time) {
@@ -118,9 +141,9 @@ func (r *Renderer) logFrame(start time.Time, pending, sync bool) {
 	if pending {
 		drawable = "pending"
 	}
-	fmt.Fprintf(os.Stderr, "metal-timing: frame %d drawable %s encode %.2f wait %.2f upload %d %dKB %.2f sync %v atlas %.2f build %.2f pipes %.2f draw %.2f alloc %.2f copy %.2f\n", r.frame,
+	fmt.Fprintf(os.Stderr, "metal-timing: frame %d drawable %s encode %.2f wait %.2f upload %d %dKB %.2f sync %v atlas %.2f build %.2f pipes %.2f draw %.2f alloc %.2f copy %.2f touch %.2f\n", r.frame,
 		drawable, ms(time.Since(start)-r.tm.drawable), ms(r.tm.wait), r.tm.uploads, r.tm.uploadBytes>>10, ms(r.tm.upload), sync,
-		ms(r.tm.atlas), ms(r.tm.build), ms(r.tm.pipes), ms(r.tm.draw), ms(r.tm.alloc), ms(r.tm.copy))
+		ms(r.tm.atlas), ms(r.tm.build), ms(r.tm.pipes), ms(r.tm.draw), ms(r.tm.alloc), ms(r.tm.copy), ms(r.tm.touch))
 }
 
 // logPending writes the wait for the drawable of a frame drawn pending.
