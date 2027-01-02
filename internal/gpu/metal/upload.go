@@ -1,6 +1,7 @@
 package metal
 
 import (
+	"fmt"
 	"runtime"
 	"sync/atomic"
 	"unsafe"
@@ -396,6 +397,9 @@ func (r *Renderer) newImageTexture(w, h int, pix []byte) imageTex {
 		pp.pinner.Unpin()
 		t0 = clock()
 	}
+	if metalTiming && len(pix) >= 64<<10 {
+		r.noteCopied(w, h, pix)
+	}
 	send(desc, "setStorageMode:", storagePrivate)
 	tex := send(r.device, "newTextureWithDescriptor:", desc)
 	since(&r.tm.alloc, t0)
@@ -403,6 +407,20 @@ func (r *Renderer) newImageTexture(w, h int, pix []byte) imageTex {
 		release(&tex)
 	}
 	return imageTex{tex: tex, private: true}
+}
+
+// noteCopied counts, for MYGO_METAL_TIMING, an image of 64 KB or more
+// whose pixels went through the ring: why not where they are.
+func (r *Renderer) noteCopied(w, h int, pix []byte) {
+	r.tm.copied++
+	why := "cap"
+	switch {
+	case !noCopyUploads || !r.unifiedMemory():
+		why = "off"
+	case uintptr(unsafe.Pointer(unsafe.SliceData(pix)))&(scene.PixelPage-1) != 0:
+		why = "align"
+	}
+	r.tm.copiedWhy = fmt.Sprintf("%dx%d %s", w, h, why)
 }
 
 // newPrivateTexture returns an owned w×h texture of format the GPU holds
