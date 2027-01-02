@@ -65,3 +65,51 @@ func TestPagePixelsDrawAsCopied(t *testing.T) {
 		r.Release()
 	}
 }
+
+// TestDroppedPixelsUnpinnedOnceDrawn checks an image's texture of its
+// pixels' memory, dropped when no frame in flight reads it, lets go of
+// them at once (the garbage collector may free them), and, drawn by the
+// frame being encoded, only once that frame is done.
+func TestDroppedPixelsUnpinnedOnceDrawn(t *testing.T) {
+	r, err := newRenderer()
+	if err != nil {
+		unavailable(t, err)
+	}
+	defer r.Release()
+	const w, h = 64, 32
+	held := func() int {
+		n := 0
+		for _, s := range r.up.held {
+			n += len(s)
+		}
+		return n
+	}
+	for _, drawing := range []bool{false, true} {
+		pix := scene.PagePixels(w * h * 4)
+		img := scene.NewImageRGBA(w, h, pix)
+		s := gputest.OpaqueScene(100, 60)
+		s.Ops = append(s.Ops, scene.Op{Kind: scene.OpImage, Rect: scene.Rect{W: w, H: h}, Image: img, Src: scene.Rect{W: w, H: h}})
+		if _, err := r.renderOffscreen(s); err != nil {
+			t.Fatal(err)
+		}
+		tx := r.images[img.ID()]
+		if tx == nil || tx.pin == nil {
+			t.Skipf("not shown where its pixels are (linear alignment %d)", r.linearAlign())
+		}
+		r.waitLast()
+		before := held()
+		if !drawing {
+			r.frame++ // a frame that does not draw it
+		}
+		r.dropTexture(tx)
+		delete(r.images, img.ID())
+		switch got := held() - before; {
+		case !drawing && got != 0:
+			t.Errorf("dropped, drawn by no frame in flight: %d pixels still held", got)
+		case drawing && got != 1:
+			t.Errorf("dropped, drawn by the frame being encoded: %d pixels held, want 1", got)
+		}
+		r.waitLast()
+		r.releasePins(r.inUse)
+	}
+}

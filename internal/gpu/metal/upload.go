@@ -482,13 +482,32 @@ func samePixels(a []byte, b *pinnedPixels) bool {
 }
 
 // dropPinned lets go of an image's texture's buffer of its pixels, and of
-// them once the frame being encoded is done.
+// them: now when no frame in flight may read them (the GPU done with the
+// frames committed, the one being encoded not drawing it), else once the
+// frame being encoded is done. Dropped for memory pressure as the window
+// rests (or drawn no more), they would else stay pinned, a garbage
+// collection unable to free them, till a next frame, which may not come.
 func (r *Renderer) dropPinned(t *texture) {
 	release(&t.buf) // the command buffers in flight hold it
-	if t.pin != nil {
-		r.hold(t.pin)
-		t.pin = nil
+	if t.pin == nil {
+		return
 	}
+	if t.lastFrame != r.frame && r.gpuDone() {
+		t.pin.pinner.Unpin()
+	} else {
+		r.hold(t.pin)
+	}
+	t.pin = nil
+}
+
+// gpuDone reports whether the GPU finished every frame committed.
+func (r *Renderer) gpuDone() bool {
+	for _, cb := range r.inflight {
+		if cb != 0 && int(send(cb, "status")) < statusCompleted {
+			return false
+		}
+	}
+	return true
 }
 
 // replaceImage puts pix, the image's new version, into its texture t.
