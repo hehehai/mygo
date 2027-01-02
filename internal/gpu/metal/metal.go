@@ -2280,6 +2280,7 @@ func (r *Renderer) fit(w, h int, scale float64) (changed bool) {
 func (r *Renderer) releaseTextures() {
 	release(&r.mask.tex)
 	release(&r.color.tex)
+	r.releaseStaging()
 	for key, t := range r.images {
 		r.dropTexture(t)
 		delete(r.images, key)
