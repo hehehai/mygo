@@ -1662,7 +1662,7 @@ func registerSurfaceClass() {
 		}),
 		method("mygoTick:", func(self id, _ objc.SEL, link id) {
 			s := b().surfaceOf(self)
-			tracef("tick due %v", s != nil && (s.due || s.deferred))
+			tracef("tick due %v (mode %s)", s != nil && (s.due || s.deferred), loopMode())
 			if s == nil || !s.due && !s.deferred {
 				// No frame was asked for since the last refresh, nor
 				// does the content wait to draw the last one.

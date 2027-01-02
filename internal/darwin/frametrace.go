@@ -6,6 +6,8 @@ import (
 	"fmt"
 	"os"
 	"time"
+
+	"github.com/ebitengine/purego"
 )
 
 // traceFrames (MYGO_TRACE_FRAMES) writes a line to stderr at each step from
@@ -33,3 +35,23 @@ func eventAge(ev id) float64 {
 	now := msgFloat(send(class("NSProcessInfo"), "processInfo"), sel("systemUptime"))
 	return (now - at) * 1000
 }
+
+var cfRunLoopCopyCurrentMode uintptr
+
+// loopMode is the main run loop's mode now, for the trace.
+func loopMode() string {
+	if !traceFrames {
+		return ""
+	}
+	if cfRunLoopCopyCurrentMode == 0 {
+		cfRunLoopCopyCurrentMode = mustDlsym(libCF, "CFRunLoopCopyCurrentMode")
+	}
+	m, _, _ := purego.SyscallN(cfRunLoopCopyCurrentMode, cfRunLoopGetMain())
+	if m == 0 {
+		return "none"
+	}
+	defer send(id(m), "release")
+	return goString(id(m))
+}
+
+var sourceDepth int

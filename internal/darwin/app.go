@@ -202,6 +202,9 @@ func (b *Backend) Init(h platform.AppHandler, opts platform.AppOptions) error {
 }
 
 var dispatchCallback = purego.NewCallback(func(info uintptr) {
+	sourceDepth++
+	tracef("source fires (depth %d, mode %s)", sourceDepth, loopMode())
+	defer func() { sourceDepth--; tracef("source returns") }()
 	withPool(func() {
 		drainMainQueue()
 		theBackend.h.Dispatch()
