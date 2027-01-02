@@ -1317,12 +1317,14 @@ func (r *Renderer) prepare(s *scene.Scene) (cb id, built *scene.Scene, err error
 	}
 	r.frame++
 	r.beginBudget()
+	t0 := clock()
 	if err := r.syncAtlas(&r.mask, s.MaskAtlas, pixelFormatR8Unorm); err != nil {
 		return 0, nil, err
 	}
 	if err := r.syncAtlas(&r.color, s.ColorAtlas, pixelFormatRGBA8Unorm); err != nil {
 		return 0, nil, err
 	}
+	since(&r.tm.atlas, t0)
 	r.atlases = [2]*scene.Atlas{s.MaskAtlas, s.ColorAtlas}
 	r.pipes.fallbacks = 0
 	r.used = 0
@@ -1349,7 +1351,10 @@ func (r *Renderer) prepare(s *scene.Scene) (cb id, built *scene.Scene, err error
 	// The frames' builder replays what did not change since the last
 	// frame, as the Differ finds it (gpu.Builder.Differ).
 	r.b.Differ = &r.diff
-	if built, err = r.build(cb, s, &r.drawState); err != nil {
+	t0 = clock()
+	built, err = r.build(cb, s, &r.drawState)
+	since(&r.tm.build, t0)
+	if err != nil {
 		return 0, nil, err
 	}
 	return cb, built, nil
@@ -1487,6 +1492,8 @@ func (r *Renderer) build(cb id, s *scene.Scene, d *drawState) (*scene.Scene, err
 		return nil, err
 	}
 	d.pipes = d.pipes[:0]
+	t0 := clock()
+	defer since(&r.tm.pipes, t0)
 	for _, b := range d.b.Batches {
 		var pipe id
 		if b.Count > 0 && !frameScissor(b.Scissor, s).Empty() {
@@ -2175,7 +2182,10 @@ func (r *Renderer) drawFrame(s *scene.Scene, damage []image.Rectangle, known boo
 	if target == 0 {
 		return cb, nil
 	}
-	if err := r.drawBuilt(cb, built, target, &r.drawState, r.partOf(s, target)); err != nil {
+	t0 := clock()
+	err = r.drawBuilt(cb, built, target, &r.drawState, r.partOf(s, target))
+	since(&r.tm.draw, t0)
+	if err != nil {
 		r.forgetFrames()
 		return 0, err
 	}

@@ -17,7 +17,10 @@ import (
 // D the milliseconds the frame waited for its drawable (nextDrawable, or
 // the drawable fetched ahead), E encoding it, W of that waiting for a frame
 // in flight to complete, K images uploaded (B kilobytes) in U milliseconds,
-// S whether it presented with the Core Animation transaction. A frame
+// S whether it presented with the Core Animation transaction, and then
+// "atlas A build B pipes P draw D", the parts of E: uploading what the
+// glyph and color atlases gained, building the instances (the images'
+// uploads included), finding the batches' pipelines, encoding the passes. A frame
 // built while its drawable is being fetched writes "drawable pending", and
 // once drawn a "metal-pending: frame N drawable D" line (another prefix,
 // so that scripts reading metal-timing's fields by place are not misled).
@@ -34,8 +37,13 @@ var metalTiming = os.Getenv("MYGO_METAL_TIMING") != ""
 // timingState is what a frame measures for MYGO_METAL_TIMING.
 type timingState struct {
 	drawable, wait, upload time.Duration
-	uploads                int
-	uploadBytes            int64
+	// atlas, build, pipes and draw are the parts of encoding: the glyph
+	// and color atlases' uploads, the frame's instances (gpu.Builder, the
+	// images' uploads included), finding each batch's pipeline, and
+	// encoding the passes.
+	atlas, build, pipes, draw time.Duration
+	uploads                   int
+	uploadBytes               int64
 	// slotFrame is the frame each slot's command buffer drew.
 	slotFrame [ringSize]uint64
 }
@@ -66,6 +74,22 @@ func (r *Renderer) timeUpload(n int, fn func()) {
 // beginTiming starts a frame's timing.
 func (r *Renderer) beginTiming() {
 	r.tm.drawable, r.tm.wait, r.tm.upload, r.tm.uploads, r.tm.uploadBytes = 0, 0, 0, 0, 0
+	r.tm.atlas, r.tm.build, r.tm.pipes, r.tm.draw = 0, 0, 0, 0
+}
+
+// clock returns the time now when timing, else the zero time.
+func clock() time.Time {
+	if !metalTiming {
+		return time.Time{}
+	}
+	return time.Now()
+}
+
+// since adds the time since t0 (clock) to d.
+func since(d *time.Duration, t0 time.Time) {
+	if metalTiming {
+		*d += time.Since(t0)
+	}
 }
 
 // timeDrawable runs fn, which waits for a drawable, timing it.
@@ -88,8 +112,9 @@ func (r *Renderer) logFrame(start time.Time, pending, sync bool) {
 	if pending {
 		drawable = "pending"
 	}
-	fmt.Fprintf(os.Stderr, "metal-timing: frame %d drawable %s encode %.2f wait %.2f upload %d %dKB %.2f sync %v\n", r.frame,
-		drawable, ms(time.Since(start)-r.tm.drawable), ms(r.tm.wait), r.tm.uploads, r.tm.uploadBytes>>10, ms(r.tm.upload), sync)
+	fmt.Fprintf(os.Stderr, "metal-timing: frame %d drawable %s encode %.2f wait %.2f upload %d %dKB %.2f sync %v atlas %.2f build %.2f pipes %.2f draw %.2f\n", r.frame,
+		drawable, ms(time.Since(start)-r.tm.drawable), ms(r.tm.wait), r.tm.uploads, r.tm.uploadBytes>>10, ms(r.tm.upload), sync,
+		ms(r.tm.atlas), ms(r.tm.build), ms(r.tm.pipes), ms(r.tm.draw))
 }
 
 // logPending writes the wait for the drawable of a frame drawn pending.
