@@ -177,10 +177,11 @@ func (r *Renderer) releaseIdle() {
 		keep[k.key] = k.t
 		delete(r.images, k.key)
 	}
-	mask, color := r.mask, r.color
-	r.mask, r.color = texture{}, texture{}
+	mask, color, ring := r.mask, r.color, r.up.ring
+	r.mask, r.color, r.up.ring = texture{}, texture{}, stagingRing{}
 	r.releaseTextures()
-	r.mask, r.color = mask, color
+	r.mask, r.color, r.up.ring = mask, color, ring
+	r.idleStaging(true)
 	r.images = keep
 	r.img.budget.Reset()
 	r.img.budget.Add(bytes)
