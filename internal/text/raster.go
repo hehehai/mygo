@@ -550,6 +550,7 @@ func (s *System) AppendGlyphs(dst []scene.Glyph, l *Layout, x, y, scale, dx, dy,
 	}
 	fast := s.glyphFast
 	culls := 0
+	start := len(dst)
 	for li := range l.Lines {
 		line := &l.Lines[li]
 		if y+line.Y > clipY1 || y+line.Y+line.Height < clipY0 {
@@ -571,19 +572,28 @@ func (s *System) AppendGlyphs(dst []scene.Glyph, l *Layout, x, y, scale, dx, dy,
 			q, n, carry := s.placeScaled(f, scaleKey, scale, subpixel, pen)
 			key := glyphKey{font: f, id: g.ID, scale: scaleKey, subX: uint8(q), shade: fshade, subpixel: subpixel, unhinted: unhint}
 			fe := &fast[fastGlyphSlot(f, g.ID, uint8(q))]
+			gb := baseline
+			if g.Y != line.Baseline {
+				gb = eng.baseline((y+g.Y)*scale + dy)
+			}
 			var gi GlyphImage
 			if fe.entry != nil && fe.key == key {
 				fe.entry.used = s.frame
 				gi = fe.entry.GlyphImage
+			} else if s.deferGlyph(key) {
+				// Rasterized with the layout's other new glyphs, at once
+				// on the cores (rasterizeDeferred); placed then.
+				s.deferred = append(s.deferred, deferredGlyph{key: key, q: q, n: n, at: len(dst)})
+				dst = append(dst, scene.Glyph{
+					X: float32(math.Floor(float64(pen))) + carry, Y: gb,
+					Color: gc, Wide: gw,
+				})
+				continue
 			} else {
 				gi = s.glyphMiss(fe, key, scale, q, n, useHint, nil)
 			}
 			if !gi.OK {
 				continue
-			}
-			gb := baseline
-			if g.Y != line.Baseline {
-				gb = eng.baseline((y+g.Y)*scale + dy)
 			}
 			dst = append(dst, scene.Glyph{
 				X: float32(math.Floor(float64(pen))) + gi.Left + carry, Y: gb + gi.Top, W: float32(gi.W), H: float32(gi.H),
@@ -591,6 +601,9 @@ func (s *System) AppendGlyphs(dst []scene.Glyph, l *Layout, x, y, scale, dx, dy,
 				Color: gc, Wide: gw, Colored: gi.Colored, Subpixel: gi.Subpixel, Thin: gi.Thin,
 			})
 		}
+	}
+	if len(s.deferred) > 0 {
+		dst = s.placeDeferred(dst, start, scale, useHint)
 	}
 	return dst, culls
 }
@@ -693,7 +706,11 @@ func (s *System) rasterize(key glyphKey, scale, dx float32, hint bool) GlyphImag
 		b, cached = s.retryGlyphs[key]
 	}
 	if !cached {
-		b = s.engineGlyph(key.font, key.id, scale, dx, key.shade, key.subpixel, hint)
+		if rb, ok := s.ready[key]; ok { // rasterizeDeferred's
+			b = rb
+		} else {
+			b = s.engineGlyph(key.font, key.id, scale, dx, key.shade, key.subpixel, hint)
+		}
 	}
 	if b.w <= 0 || b.h <= 0 || b.w > 2048 || b.h > 2048 {
 		return GlyphImage{}

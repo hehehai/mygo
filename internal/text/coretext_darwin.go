@@ -1711,6 +1711,17 @@ func (e *coreText) baseline(y float32) float32 { return float32(math.Ceil(float6
 // space, as renderers do, without subpixels since macOS 10.14.
 func (e *coreText) textParams() (scene.TextParams, bool) { return scene.TextParams{}, false }
 
+// parallelGlyphs runs work, rasterizing glyphs, on the goroutine's thread
+// in a pool of its own: glyph draws into a context of its own, with fonts
+// Core Text lets any thread use (glyphs_parallel.go).
+func (e *coreText) parallelGlyphs(work func()) {
+	runtime.LockOSThread()
+	defer runtime.UnlockOSThread()
+	pool := ct.poolPush()
+	defer ct.poolPop(pool)
+	work()
+}
+
 func (e *coreText) glyph(f *Font, id uint32, scale, dx float32, shade Shade, _ bool) bitmap {
 	font := f.native
 	g := uint16(id)

@@ -664,7 +664,12 @@ type System struct {
 	// Unlike outGlyphs, these pixels survive MakeRoom, but only until
 	// the end of this frame.
 	retryGlyphs map[glyphKey]bitmap
-	retryBytes  int
+	// deferred are the glyphs of the layout AppendGlyphs is placing that
+	// no atlas has, and ready their bitmaps, rasterized together
+	// (glyphs_parallel.go).
+	deferred   []deferredGlyph
+	ready      map[glyphKey]bitmap
+	retryBytes int
 	// glyphsOut tells that the coverage atlas left out glyphs, rather than
 	// masks only (GlyphsLeftOut).
 	glyphsOut bool
