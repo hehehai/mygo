@@ -208,6 +208,10 @@ mygo.NewNotification(mygo.NotificationOptions{
 }).Show()
 ```
 
+`Sound` names a sound of the app's own for macOS to play in place of the
+system's: a WAV, AIFF or CAF file of at most 30 seconds in the project's
+`resources` directory, such as `Sound: "done.wav"`. Other platforms ignore it.
+
 `Level` sets how much a notification interrupts. The default,
 `mygo.NotificationActive`, shows a banner and plays the sound.
 `mygo.NotificationPassive` puts the notification straight into the

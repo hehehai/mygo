@@ -2018,6 +2018,9 @@ type Notification struct {
 	Subtitle string
 	Body     string
 	Silent   bool
+	// Sound is the file name of a sound in the app's Resources (macOS), or
+	// empty for the system's.
+	Sound string
 	// Level is how much the notification interrupts the user
 	// (mygo.NotificationLevel).
 	Level NotificationLevel

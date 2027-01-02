@@ -191,7 +191,7 @@ func (b *Backend) addNotification(n *platform.Notification, done func(error)) {
 		}
 		send(content, "setBody:", uintptr(nsString(n.Body)))
 		if !n.Silent {
-			send(content, "setSound:", uintptr(send(class("UNNotificationSound"), "defaultSound")))
+			send(content, "setSound:", uintptr(notificationSound(n.Sound)))
 		}
 		if n.Group != "" {
 			send(content, "setThreadIdentifier:", uintptr(nsString(n.Group)))
@@ -210,6 +210,15 @@ func (b *Backend) addNotification(n *platform.Notification, done func(error)) {
 		}
 		b.submitNotification(n, content, done)
 	})
+}
+
+// notificationSound is the sound of that name in the app's Resources, or the
+// system's.
+func notificationSound(name string) id {
+	if name == "" {
+		return send(class("UNNotificationSound"), "defaultSound")
+	}
+	return send(class("UNNotificationSound"), "soundNamed:", uintptr(nsString(name)))
 }
 
 // UNNotificationInterruptionLevel's values (macOS 12+).

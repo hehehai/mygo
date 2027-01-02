@@ -1555,6 +1555,13 @@ type NotificationOptions struct {
 	Body     string
 	// Silent suppresses the notification sound.
 	Silent bool
+	// Sound is the file name of a sound that macOS plays in place of the
+	// system's, such as "done.wav": a file in the app's Resources (from the
+	// project's resources directory), at most 30 seconds of linear PCM,
+	// IMA4, µ-law or a-law in a WAV, AIFF or CAF file. It plays the
+	// system's sound when it does not find the file, and other platforms
+	// ignore Sound.
+	Sound string
 	// Level is how much the notification interrupts the user: the default,
 	// NotificationActive, shows a banner and plays the sound;
 	// NotificationPassive puts it straight into the system's notification
@@ -1842,6 +1849,7 @@ func (n *Notification) ShowContext(ctx context.Context) error {
 			Subtitle: n.opts.Subtitle,
 			Body:     n.opts.Body,
 			Silent:   n.opts.Silent,
+			Sound:    n.opts.Sound,
 			Level:    platform.NotificationLevel(n.opts.Level),
 			Group:    n.opts.Group,
 			Image:    n.opts.Image,

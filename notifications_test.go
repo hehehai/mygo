@@ -194,7 +194,7 @@ func TestClearNotifications(t *testing.T) {
 func TestNotificationOptionsReachTheBackend(t *testing.T) {
 	n := showNotification(t, NotificationOptions{
 		Title: "title", Subtitle: "subtitle", Body: "body",
-		Silent: true, Group: "chat:ada",
+		Silent: true, Sound: "done.wav", Group: "chat:ada",
 	})
 	got := fb.Notification(n.id)
 	if got == nil {
@@ -205,6 +205,9 @@ func TestNotificationOptionsReachTheBackend(t *testing.T) {
 	}
 	if !got.Silent {
 		t.Error("Silent = false, want true")
+	}
+	if got.Sound != "done.wav" {
+		t.Errorf("Sound = %q, want done.wav", got.Sound)
 	}
 	if got.Group != "chat:ada" {
 		t.Errorf("Group = %q, want chat:ada", got.Group)
