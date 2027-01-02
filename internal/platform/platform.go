@@ -1606,6 +1606,12 @@ type Screen interface {
 	CursorPoint() Point
 }
 
+// CursorKnower is a Screen that tells whether CursorPoint knows where the
+// pointer is: X11 does, Wayland gives no app the pointer's position.
+type CursorKnower interface {
+	CursorKnown() bool
+}
+
 // SpaceReader is a Window that tells where it is among the Spaces (the
 // virtual desktops) and what decides it: mygo.Window.SpaceInfo. Only
 // macOS has it.

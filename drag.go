@@ -288,6 +288,27 @@ func (w *Window) cancelDataDrag() {
 	}
 }
 
+// pointerTeller is the content's Conn.Pointer: nil where the system does
+// not tell where its pointer is (Wayland, the web, phones).
+func (w *Window) pointerTeller() func() (x, y float64, in bool) {
+	if k, ok := backend().Screen().(platform.CursorKnower); !ok || !k.CursorKnown() {
+		return nil
+	}
+	return w.systemPointer
+}
+
+// systemPointer is where the system's pointer is in the window's content,
+// in its DIPs, and whether it is over the content.
+func (w *Window) systemPointer() (x, y float64, in bool) {
+	if w.native == nil {
+		return 0, 0, false
+	}
+	p := backend().Screen().CursorPoint()
+	b := w.native.ContentBounds()
+	x, y = float64(p.X-b.X), float64(p.Y-b.Y)
+	return x, y, x >= 0 && y >= 0 && x < float64(b.Width) && y < float64(b.Height)
+}
+
 // cursorPoint is where a drag the core ends itself ended.
 func cursorPoint() image.Point {
 	p := backend().Screen().CursorPoint()

@@ -45,6 +45,9 @@ type testPlatform struct {
 	// (SetMenuShortcut).
 	capturing bool
 	menuKeys  map[KeyShortcut]string
+	// pointer is where SetSystemPointer put the system's pointer.
+	pointer                 Point
+	pointerIn, pointerKnown bool
 }
 
 // DraggedData is a drag of data an element started (Element.DragData),
@@ -119,6 +122,17 @@ func (h *testHost) startDataDrag(data transfer.Data, local any, options transfer
 		}
 	}
 	return nil
+}
+
+func (h *testHost) systemPointer() (Point, bool, bool) {
+	return h.plat.pointer, h.plat.pointerIn, h.plat.pointerKnown
+}
+
+// SetSystemPointer puts the system's pointer at p, in the window or out
+// of it, where the window asks as a drag of data the system ran ends (it
+// heard none of its moves). Until it is set, the window does not ask.
+func (t *Tester) SetSystemPointer(p Point, in bool) {
+	t.h.plat.pointer, t.h.plat.pointerIn, t.h.plat.pointerKnown = p, in, true
 }
 
 func (h *testHost) cancelDataDrag() {

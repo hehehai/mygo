@@ -412,6 +412,7 @@ func (d *dragger) move(p Point) bool {
 		if done != nil {
 			e.handle(func() { done(result) })
 		}
+		e.repointAfterDrag()
 	}
 	h, ok := e.host.(dataDragHost)
 	var err error = errNoDataDrag

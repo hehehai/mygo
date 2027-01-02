@@ -9,6 +9,15 @@ Base: upstream `v1.0.0-beta.17` since `v1.0.0-beta.17-actnow.1` (before it, `v1.
     git fetch upstream --tags
     git rebase --onto <new upstream tag> v1.0.0-beta.17 <branch>
 
+## `v1.0.0-beta.17-actnow.21`
+
+Origin: Refto (Act) thread #241 (2027-01-02): after a card of the grid was dragged onto the search field and let go, the tooltip of the card — where the drag began — showed while the pointer rested on the field. The window hears none of the pointer's moves while the system runs a drag of data (AppKit's dragging session, OLE's `DoDragDrop`), so its pointer stayed where the press began: the frame after the drag found the card under it, hovering, and its tooltip's delay ran out. AppKit sends no move when the session ends; the next real move put it right.
+
+- **The pointer where the system says it is as a drag of data ends** (`ui/drag_pointer.go` `repointAfterDrag`, from the drag's `Done` in `ui/dragdrop.go`): on the next turn (the drag may end in a frame, its source gone, or in a handler), unless a press or another drag began or the last pointer was a finger, the engine asks the window (`surface.Conn.Pointer`) and handles a move there, or the pointer leaving where it is out of the window: hover, tooltips and the cursor as after a real move.
+- `surface.Conn.Pointer` (`drag.go` `Window.systemPointer`): the screen's `CursorPoint` (macOS `NSEvent.mouseLocation`, Windows `GetCursorPos`, X11) less the content's corner (`ContentBounds`), and whether it is in the content; nil where the system does not tell (`platform.CursorKnower`: Wayland, the web, phones).
+- Tester: `SetSystemPointer(p, in)`; until it is set, the Tester's window does not ask.
+- Tests: `TestNativeDragEndRepoints` (ui: dropped on a field, the card pressed neither hovers nor shows its tooltip, the field does; let go out of the window, nothing hovers), `TestContentSystemPointer` (root).
+
 ## `v1.0.0-beta.17-actnow.20`
 
 Origin: Refto (Act) thread #230 round 6 (2027-01-02, a gesture's frames should allocate next to nothing): on mac-mini a frame of a grid's zoom made 1,900–4,200 allocations (84–435 KB, p50), half of them the renderer's Objective-C messages: `purego.SyscallN` is variadic and `go:uintptrescapes`, so every message's arguments went to the heap. With Refto's own share gone too (its thumbnails' names, its settings), a zoom's or a scroll's frame now makes 90–110 (15–50 KB, p50), the measuring probe's included.

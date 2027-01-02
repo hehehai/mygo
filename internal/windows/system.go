@@ -638,6 +638,9 @@ func enumMonitors(fn func(uintptr)) {
 	monitorSink = nil
 }
 
+// CursorKnown: GetCursorPos tells where the pointer is.
+func (screen) CursorKnown() bool { return true }
+
 func (screen) CursorPoint() platform.Point {
 	var pt point
 	procGetCursorPos.Call(uintptr(unsafe.Pointer(&pt)))

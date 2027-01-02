@@ -372,6 +372,10 @@ func monitorAt(x, y int) ptr {
 	return primaryMonitor()
 }
 
+// CursorKnown reports whether CursorPoint tells where the pointer is: on
+// X11 alone.
+func (screen) CursorKnown() bool { return theBackend != nil && theBackend.onX11 }
+
 // CursorPoint returns where the pointer is on the screen, which X11 alone
 // tells: Wayland gives no app the pointer's position outside its windows.
 func (screen) CursorPoint() platform.Point {

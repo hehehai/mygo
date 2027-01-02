@@ -44,6 +44,10 @@ type Conn struct {
 	// CancelDataDrag gives that drag up — but not once one of its drops
 	// is in (it ends on its own then, with the drop's operation).
 	CancelDataDrag func()
+	// Pointer tells where the system's pointer is, in the content's DIPs,
+	// and whether it is over the content: the content asks as a drag of
+	// data the system ran ends, whose moves it heard none of.
+	Pointer func() (x, y float64, in bool)
 	// SetDataDragPreview changes the preview of the drag StartDataDrag
 	// started, while it lasts (hot: the point under the pointer).
 	SetDataDragPreview func(image.Image, image.Point)

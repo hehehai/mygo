@@ -374,6 +374,9 @@ func screenNotch(s id) platform.Rect {
 	return rectFromMac(NSRect{Origin: NSPoint{X: x0, Y: frame.Origin.Y + frame.Size.Height - top}, Size: NSSize{Width: x1 - x0, Height: top}})
 }
 
+// CursorKnown: NSEvent tells where the pointer is.
+func (screen) CursorKnown() bool { return true }
+
 func (screen) CursorPoint() platform.Point {
 	p := msgPoint(class("NSEvent"), sel("mouseLocation"))
 	return platform.Point{X: int(math.Round(p.X)), Y: int(math.Round(primaryScreenHeight() - p.Y))}

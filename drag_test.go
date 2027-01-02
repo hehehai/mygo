@@ -438,3 +438,20 @@ func TestDataDragLocalOperationsAndRefusal(t *testing.T) {
 		src.FinishDataDrag(transfer.Result{Canceled: true})
 	})
 }
+
+// The content asks where the system's pointer is in it as a drag of data
+// the system ran ends (Refto #241): the screen's point (the fake's is
+// 10, 20) less the content's corner, and whether it is over the content.
+func TestContentSystemPointer(t *testing.T) {
+	w, fw, _ := contentWindow(t, func() { ui.Text("x") })
+	onMain(func() {
+		fw.SetContentBounds(platform.Rect{X: 4, Y: 5, Width: 300, Height: 200})
+		if x, y, in := w.systemPointer(); x != 6 || y != 15 || !in {
+			t.Errorf("over the content: %v, %v, %v", x, y, in)
+		}
+		fw.SetContentBounds(platform.Rect{X: 40, Y: 5, Width: 300, Height: 200})
+		if x, y, in := w.systemPointer(); x != -30 || y != 15 || in {
+			t.Errorf("left of the content: %v, %v, %v", x, y, in)
+		}
+	})
+}

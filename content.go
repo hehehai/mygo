@@ -39,6 +39,7 @@ func (w *Window) attachContent(content Content) {
 		Clipboard:           backend().Clipboard(),
 		StartDataDrag:       w.startDataDrag,
 		CancelDataDrag:      w.contentCancelDataDrag,
+		Pointer:             w.pointerTeller(),
 		SetDataDragPreview:  w.setDataDragPreview,
 		SetDataDragPreviews: w.setDataDragPreviews,
 		StartDrag: func() {
