@@ -143,12 +143,13 @@ func (f *frameStats) end(e *engine) {
 	if n.NumGC > m.NumGC {
 		gc = fmt.Sprintf("GC: %d cycles ended", n.NumGC-m.NumGC)
 	}
-	frameLog(fmt.Sprintf("mygo: frame %d took %s ms: animation %s, layout %s (%d measured, %d arranged, %d shaped), paint %s (%d painted, %d reused, %d moved), present %s (%s), other %s; %d bindings ran since the frame before; meanwhile the process made %d allocations, %.1f KB, %d text layouts; %s",
+	frameLog(fmt.Sprintf("mygo: frame %d took %s ms: animation %s, layout %s (%d measured, %d arranged, %d shaped), paint %s (%d painted, %d reused, %d moved), present %s (%s), other %s; %d bindings ran since the frame before; meanwhile the process made %d allocations, %.1f KB, %d text layouts, %d pictures (%.1f KB); %s",
 		c.Frames, ms(total), ms(f.laps[phaseAnimate]),
 		ms(f.laps[phaseLayout]), c.Measured-f.counts.Measured, c.Arranged-f.counts.Arranged, c.Shaped-f.counts.Shaped,
 		ms(f.laps[phasePaint]), c.Painted-f.counts.Painted, c.Reused-f.counts.Reused, c.Moved-f.counts.Moved,
 		ms(f.laps[phasePresent]), path, ms(other), bindings,
-		n.Mallocs-m.Mallocs, float64(n.TotalAlloc-m.TotalAlloc)/1024, e.text.LayoutsMade()-f.layouts, gc))
+		n.Mallocs-m.Mallocs, float64(n.TotalAlloc-m.TotalAlloc)/1024, e.text.LayoutsMade()-f.layouts,
+		c.Pictures-f.counts.Pictures, float64(c.PictureBytes-f.counts.PictureBytes)/1024, gc))
 }
 
 // rate counts a frame that ran from start to end while frames are uncapped

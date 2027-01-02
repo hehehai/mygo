@@ -838,6 +838,8 @@ func (e *engine) picture(s *SVG, k pictureKey, by nodeID) *scene.Image {
 	o.Stretch = k.stretch
 	k.doc.Draw(&image.RGBA{Pix: pic.img.Pix, Stride: k.w * 4, Rect: image.Rect(0, 0, k.w, k.h)}, o)
 	pic.img.Changed()
+	e.stats.Pictures++
+	e.stats.PictureBytes += int64(k.w) * int64(k.h) * 4
 	return pic.img
 }
 

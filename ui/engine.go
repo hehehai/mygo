@@ -894,6 +894,11 @@ type Stats struct {
 	// Layers is how many layers of elements (Effect, Cache, Blur) painted
 	// what they hold anew.
 	Layers int
+	// Pictures is how many pictures of SVGs were drawn (engine.picture),
+	// PictureBytes their pixels: drawn on the CPU and uploaded, as a size
+	// or a color they had not shown in (Refto #230).
+	Pictures     int
+	PictureBytes int64
 }
 
 func newEngine(h host) *engine {
