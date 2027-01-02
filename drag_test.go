@@ -97,6 +97,76 @@ func TestDataDragCancellationLifecycle(t *testing.T) {
 	}
 }
 
+// A drop whose handler takes the drag's source out — the window shows
+// what the drop did: a search — is no cancel: the
+// system's drag ends with the drop's operation, not given up, which on
+// macOS posts an Escape that reached the window after the drag as a key
+// (Refto #241). The content's cancel does nothing once a drop is in, and
+// gives a drag not dropped up as before.
+func TestDataDragSourceGoneInItsDrop(t *testing.T) {
+	type card struct{ id string }
+	value := &card{"a"}
+	shown := ui.NewSignal(true)
+	var results []transfer.Result
+	var dropped []*card
+	_, _, s := contentWindow(t, func() {
+		ui.Column().Children(func() {
+			ui.Box().Style(style.Width(200), style.Height(50)).OnDrop(func(v *card, _ ui.Point) {
+				dropped = append(dropped, v)
+				shown.Set(false)
+			})
+			ui.Show(func() bool { return shown.Get() }, func() {
+				ui.Box().Style(style.Width(100), style.Height(50)).Drag(value).
+					DragData(transfer.TextData(value.id), transfer.DragOptions{Done: func(r transfer.Result) { results = append(results, r) }})
+			})
+		})
+	})
+	onMain(func() {
+		s.Send(platform.SurfaceEvent{Kind: platform.PointerDown, X: 10, Y: 60})
+		s.Send(platform.SurfaceEvent{Kind: platform.PointerMove, X: 30, Y: 80})
+	})
+	onMain(func() {
+		r := s.DataDrag()
+		if r == nil {
+			t.Error("the native drag did not start")
+			return
+		}
+		d := &platform.DataDragEvent{Session: r.Session, Offer: transfer.Offer{Formats: r.Data.Formats(), Operations: r.Operations}}
+		if !s.Send(platform.SurfaceEvent{Kind: platform.DataDragOver, X: 10, Y: 10, Drag: d}) {
+			t.Error("the target refused the drag")
+		}
+		if !s.Send(platform.SurfaceEvent{Kind: platform.DataDrop, X: 10, Y: 10, Drag: d}) {
+			t.Error("the target refused the drop")
+		}
+		s.Frame() // the source goes, if it did not in the drop
+		if len(results) != 0 {
+			t.Errorf("the drag ended in its drop: %+v", results)
+		}
+		s.FinishDataDrag(transfer.Result{Operation: d.Operation})
+	})
+	if len(dropped) != 1 || len(results) != 1 || results[0].Operation != transfer.Copy || results[0].Canceled || results[0].Escaped {
+		t.Fatalf("dropped %d, results %+v", len(dropped), results)
+	}
+	// A drag not dropped whose source goes is given up, as before.
+	shown.Set(true)
+	frame(s)
+	onMain(func() {
+		s.Send(platform.SurfaceEvent{Kind: platform.PointerDown, X: 10, Y: 60})
+		s.Send(platform.SurfaceEvent{Kind: platform.PointerMove, X: 30, Y: 80})
+	})
+	onMain(func() {
+		if s.DataDrag() == nil {
+			t.Error("the second native drag did not start")
+			return
+		}
+		shown.Set(false)
+		s.Frame()
+	})
+	if len(results) != 2 || !results[1].Canceled || !results[1].Escaped {
+		t.Fatalf("the source of a drag not dropped gone: results %+v", results)
+	}
+}
+
 // A source tells a drag let go over no target from one given up, and
 // learns where it ended (#493).
 func TestDataDragEndReasonAndPoint(t *testing.T) {

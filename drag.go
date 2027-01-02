@@ -31,6 +31,7 @@ type dataSource struct {
 	operations      transfer.Operation
 	localOperations transfer.Operation
 	localDroppedOp  transfer.Operation
+	dropping        bool // one of this drag's drops is being delivered (content.go)
 }
 
 var activeDataDrag *dataSource
@@ -245,6 +246,33 @@ func (s *dataSource) finish(result transfer.Result) {
 		s.done = nil
 		done(result)
 	}
+}
+
+// contentCancelDataDrag is the content's cancel (the source of the
+// system's drag gone, a press the drag should have taken): nothing once
+// the drag is dropped in this process. The system's drag ends on its own
+// as the drop returns, with the drop's operation; given up then, it would
+// end canceled, and the way macOS's is given up — an Escape posted to its
+// loop — would reach the window after it, as a key the user pressed. A
+// drop that takes its source out at once (the window shows what the drop
+// did: a search) did so (Refto #241).
+func (w *Window) contentCancelDataDrag() {
+	if s := activeDataDrag; s != nil && s.w == w && (s.dropping || s.localDroppedOp != transfer.None) {
+		return
+	}
+	w.cancelDataDrag()
+}
+
+// deliveringDrop marks the active drag as being dropped while d, one of
+// its drops, is delivered (to this window or another of the process); the
+// func returned unmarks it.
+func deliveringDrop(d *platform.DataDragEvent) func() {
+	s := activeDataDrag
+	if d == nil || !d.Resolved || s == nil || d.Session == "" || s.token != d.Session {
+		return func() {}
+	}
+	s.dropping = true
+	return func() { s.dropping = false }
 }
 
 func (w *Window) cancelDataDrag() {

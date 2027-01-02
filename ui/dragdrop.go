@@ -597,7 +597,8 @@ func (d *dragger) keep(id nodeID) bool {
 		return false
 	}
 	if a.native {
-		// The system's drag of a source gone is given up.
+		// The system's drag of a source gone is given up (by the core,
+		// unless it is dropped already: a drop that took its source out).
 		d.escape()
 		return false
 	}

@@ -38,7 +38,7 @@ func (w *Window) attachContent(content Content) {
 		ContentCorners:      w.contentCorners(),
 		Clipboard:           backend().Clipboard(),
 		StartDataDrag:       w.startDataDrag,
-		CancelDataDrag:      w.cancelDataDrag,
+		CancelDataDrag:      w.contentCancelDataDrag,
 		SetDataDragPreview:  w.setDataDragPreview,
 		SetDataDragPreviews: w.setDataDragPreviews,
 		StartDrag: func() {
@@ -262,6 +262,9 @@ func (h *windowHandler) SurfaceEvent(ev platform.SurfaceEvent) bool {
 	c := h.w.conn
 	if c == nil || c.Event == nil {
 		return false
+	}
+	if ev.Kind == platform.DataDrop {
+		defer deliveringDrop(ev.Drag)()
 	}
 	if c.Event(ev) {
 		if ev.Kind == platform.DataDrop {

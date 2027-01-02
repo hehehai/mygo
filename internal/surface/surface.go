@@ -40,7 +40,9 @@ type Conn struct {
 	Escape func() bool
 	// StartDataDrag connects a UI source to the core's process-local
 	// registry. local never leaves the process.
-	StartDataDrag  func(transfer.Data, any, transfer.DragOptions, float64, float64) error
+	StartDataDrag func(transfer.Data, any, transfer.DragOptions, float64, float64) error
+	// CancelDataDrag gives that drag up — but not once one of its drops
+	// is in (it ends on its own then, with the drop's operation).
 	CancelDataDrag func()
 	// SetDataDragPreview changes the preview of the drag StartDataDrag
 	// started, while it lasts (hot: the point under the pointer).

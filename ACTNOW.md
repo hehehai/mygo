@@ -9,6 +9,13 @@ Base: upstream `v1.0.0-beta.17` since `v1.0.0-beta.17-actnow.1` (before it, `v1.
     git fetch upstream --tags
     git rebase --onto <new upstream tag> v1.0.0-beta.17 <branch>
 
+## `v1.0.0-beta.17-actnow.19`
+
+Origin: Refto (Act) thread #241 (2027-01-02, drag to search): a card of the grid dragged onto the search field searched for the items like it, and at once the search was gone. The drop's handler changed the grid, which took the drag's source out while the drop was being delivered; `dragger.keep` gave the system's drag of a source gone up (`Window.cancelDataDrag`), and macOS gives a drag up by posting an Escape to its loop (`surface.CancelDataDrag`, `postEvent:atStart:`). The session ended on its own as the drop returned, and the Escape then reached the window as a key: the grid's Escape cleared the search. Any drop whose handler takes its source out at once does the same (a folder's move, which lands after the drag, does not: checked in Refto).
+
+- **The content's cancel does nothing once the drag is dropped** (`drag.go` `contentCancelDataDrag`, `deliveringDrop`; `content.go`): while one of the active drag's drops is delivered (to any window of the process), and after it is in (`localDroppedOp`), the content's `CancelDataDrag` (a source gone, a press) leaves the system's drag to end on its own, with the drop's operation — not canceled, no Escape posted. A drag not dropped is given up as before; `Window.CancelDataDrag` and a window closing still give any drag up.
+  - Test: `TestDataDragSourceGoneInItsDrop` (the target's drop takes the source out: the drag ends with Copy, not Canceled/Escaped; the source of a drag not dropped gone: Canceled and Escaped).
+
 ## `v1.0.0-beta.17-actnow.18`
 
 Origin: Refto (Act) thread #230 round 4 (2027-01-02, zooming the grid as Photos does): on mac-mini (M4, 60 Hz budget 16.7 ms, the system at warning memory pressure) the first frame after a window rested and the frames that brought in many thumbnails took 25–57 ms: the images' pixels laid out by `replaceRegion` on the main thread (17 MB: 4.5–16 ms, fresh pages being what costs under pressure), the glyph atlases changed by `replaceRegion` after waiting for the frames in flight (the frame after a big upload waited 25–48 ms for the GPU), and the glyphs no atlas had rasterized one after another on the main thread. Measured with `MYGO_METAL_TIMING=1` (the lines below) and Refto's `scripts/zoomperf-check.sh`.
