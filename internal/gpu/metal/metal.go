@@ -2017,16 +2017,26 @@ func (r *Renderer) render(s *scene.Scene) error {
 	changed := r.setLayerWide(r.wide)
 	changed = r.setLayerReadable(len(s.Effects) > 0) || changed
 	r.setLayerOpaque(opaque)
+	// The drawables made again at the size they had before the idle trim
+	// (trim), the layer's frame and scale as they were: nothing of the
+	// window moves with them.
+	regrown := !changed && r.trimmed && s.Width == r.w && s.Height == r.h && scale == r.scale &&
+		msgRect(r.superlayer, sel("bounds")) == r.bounds
 	changed = r.fit(s.Width, s.Height, scale) || changed
 	// A frame changing the layer, or moving the holes web views and the
 	// system's glass show through, which move with the window's other
 	// changes, presents with the Core Animation transaction, so that they
 	// show together, as during a live resize. Others, holes that stay
 	// where they were included, present as soon as the GPU has them,
-	// sparing a commit of the transaction for each.
+	// sparing a commit of the transaction for each. The first frame after
+	// the idle trim changes only the drawables' size back, which shows
+	// nothing until it presents: it presents as soon as the GPU has it
+	// too — with the transaction it waited for the GPU to schedule it and
+	// for the commit, the first frame of a gesture after a pause 10–20 ms
+	// longer (Refto #230).
 	// As with holes, the frame after the window stops wanting them
 	// presents with its changes too: its material hid as it was drawn.
-	sync := (changed || movedHoles || r.withWindow || r.withWindowWas) && withTransactions
+	sync := (changed && !regrown || movedHoles || r.withWindow || r.withWindowWas) && withTransactions
 	r.withWindowWas = r.withWindow
 	r.holes, r.nextHoles = r.nextHoles, r.holes
 	if sync || changed {

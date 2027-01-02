@@ -95,3 +95,55 @@ func TestLatencyEnv(t *testing.T) {
 		}
 	}
 }
+
+// TestRegrowPresentsOnItsOwn (Refto #230): the first frame after the idle
+// trim, the window's size unchanged, makes the drawables again at their
+// size and presents as soon as the GPU has it, not with the Core
+// Animation transaction (which waited for the GPU to schedule it and for
+// the commit: the first frame of a gesture after a pause 10–20 ms
+// longer); a frame of another size still presents with it.
+func TestRegrowPresentsOnItsOwn(t *testing.T) {
+	if err := load(); err != nil {
+		t.Skip("no Metal:", err)
+	}
+	var layer id
+	pool(func() { layer = send(class("CALayer"), "new") })
+	if layer == 0 {
+		t.Skip("no Core Animation")
+	}
+	defer pool(func() { release(&layer) })
+	r, err := New(uintptr(layer))
+	if err != nil {
+		unavailable(t, err)
+	}
+	defer r.Release()
+	i := 0
+	frame := func(w, h int) {
+		t.Helper()
+		i++
+		r.pre.wait()
+		s := &scene.Scene{}
+		s.Reset(w, h, scene.Color{A: 255})
+		s.Ops = append(s.Ops, scene.Op{Kind: scene.OpFill, Rect: scene.Rect{X: float32(i % 50), W: 8, H: 8}, Color: scene.Color{R: 255, A: 255}})
+		if err := r.Render(s); err != nil {
+			t.Fatal(err)
+		}
+	}
+	frame(64, 32)
+	frame(64, 32)
+	pool(r.trim)
+	if !r.trimmed {
+		t.Fatal("the idle trim did not shrink the drawables")
+	}
+	frame(64, 32)
+	if r.trimmed {
+		t.Fatal("the frame after the trim did not make the drawables again")
+	}
+	if r.synced {
+		t.Fatal("the frame after the trim presented with the transaction")
+	}
+	frame(96, 32)
+	if !r.synced {
+		t.Fatal("a frame of another size presented on its own")
+	}
+}
