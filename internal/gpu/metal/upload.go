@@ -402,8 +402,12 @@ func (r *Renderer) newImageTexture(w, h int, pix []byte) imageTex {
 		pp.pinner.Unpin()
 		t0 = clock()
 	}
-	if metalTiming && len(pix) >= 64<<10 {
-		r.noteCopied(w, h, pix)
+	if metalTiming {
+		if len(pix) >= 64<<10 {
+			r.noteCopied(w, h, pix)
+		} else {
+			r.tm.small++
+		}
 	}
 	send(desc, "setStorageMode:", storagePrivate)
 	tex := send(r.device, "newTextureWithDescriptor:", desc)
@@ -425,7 +429,10 @@ func (r *Renderer) noteCopied(w, h int, pix []byte) {
 	case uintptr(unsafe.Pointer(unsafe.SliceData(pix)))&(scene.PixelPage-1) != 0:
 		why = "align"
 	}
-	r.tm.copiedWhy = fmt.Sprintf("%dx%d %s", w, h, why)
+	// Where the pixels start in their page and the pages they have: which
+	// of them came without PagePixels (Refto #230).
+	r.tm.copiedWhy = fmt.Sprintf("%dx%d %s off=%d cap=%d", w, h, why,
+		uintptr(unsafe.Pointer(unsafe.SliceData(pix)))&(scene.PixelPage-1), cap(pix))
 }
 
 // newPrivateTexture returns an owned w×h texture of format the GPU holds
@@ -517,6 +524,7 @@ func (r *Renderer) gpuDone() bool {
 
 // replaceImage puts pix, the image's new version, into its texture t.
 func (r *Renderer) replaceImage(t *texture, pix []byte) {
+	r.tm.replaced++
 	if t.private {
 		r.stage(t.tex, t.w, t.h, pix, t.w*4) // after the frames before read it, by the GPU
 		return
